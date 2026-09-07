@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { type Order } from "@/data/mockData";
 import { createOrder as apiCreateOrder, updateOrder as apiUpdateOrder, fetchOrders } from "@/lib/api/ordersApi";
 
@@ -62,22 +63,37 @@ const MANUAL_INVOICES_KEY = "localbaba_manual_invoices";
 const OrdersContext = createContext<OrdersContextType | undefined>(undefined);
 
 export function OrdersProvider({ children }: { children: ReactNode }) {
+  const { member, isAdmin, authReady } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [manualInvoices, setManualInvoices] = useState<ManualInvoice[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
 
-  // Load from the backend first, fallback to localStorage/mock
+  // Load from the backend first when authenticated, fallback to localStorage
   useEffect(() => {
+    if (!authReady) return;
+
+    if (!member?.id && !isAdmin) {
+      try {
+        const saved = localStorage.getItem("localbaba_member_orders");
+        setOrders(saved ? JSON.parse(saved) : []);
+      } catch {
+        setOrders([]);
+      }
+      setIsLoadingOrders(false);
+      setIsLoaded(true);
+      return;
+    }
+
+    let cancelled = false;
     async function loadOrders() {
       setIsLoadingOrders(true);
       try {
-        // Try to get from the backend
         const dbOrders = await fetchOrders();
+        if (cancelled) return;
         if (dbOrders.length > 0) {
           setOrders(dbOrders);
         } else {
-          // Fallback: try localStorage
           try {
             const saved = localStorage.getItem("localbaba_member_orders");
             setOrders(saved ? JSON.parse(saved) : []);
@@ -85,22 +101,28 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
             setOrders([]);
           }
         }
-      } catch (err) {
-        console.warn("Backend order fetch failed, using local fallback:", err);
-        try {
-          const saved = localStorage.getItem("localbaba_member_orders");
-          setOrders(saved ? JSON.parse(saved) : []);
-        } catch {
-          setOrders([]);
+      } catch {
+        if (!cancelled) {
+          try {
+            const saved = localStorage.getItem("localbaba_member_orders");
+            setOrders(saved ? JSON.parse(saved) : []);
+          } catch {
+            setOrders([]);
+          }
         }
       } finally {
-        setIsLoadingOrders(false);
-        setIsLoaded(true);
+        if (!cancelled) {
+          setIsLoadingOrders(false);
+          setIsLoaded(true);
+        }
       }
     }
 
     loadOrders();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [member?.id, isAdmin, authReady]);
 
   // Load manual invoices from localStorage
   useEffect(() => {

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, Package, ShoppingCart, UserCheck, MessageSquare, LogOut, Table2, LayoutTemplate, Receipt, CreditCard, BarChart3, Tag, Layers, Image as ImageIcon } from "lucide-react";
+import { LayoutDashboard, Users, Package, ShoppingCart, UserCheck, MessageSquare, LogOut, Table2, LayoutTemplate, Receipt, CreditCard, BarChart3, Tag, Layers, Image as ImageIcon, HelpCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 
 const adminLinks = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+  { label: "Customer Issues", href: "/admin/customer-issues", icon: HelpCircle },
   { label: "Applications", href: "/admin/applications", icon: UserCheck },
   { label: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
   { label: "Products", href: "/admin/products", icon: Package },

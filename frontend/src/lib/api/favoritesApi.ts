@@ -46,14 +46,15 @@ async function safeJson(res: Response): Promise<any | null> {
 export async function fetchFavorites(): Promise<FavoriteEntry[]> {
   try {
     const headers = await authHeaders();
+    if (!headers.Authorization) return [];
     const res = await fetchWithTimeout(`${BACKEND_URL}/api/favorites`, {
       headers: { "Content-Type": "application/json", ...headers },
       cache: "no-store",
     });
     const data = await safeJson(res);
     if (res.ok && data?.success) return data.favorites as FavoriteEntry[];
-  } catch (err) {
-    console.warn("[favoritesApi] fetchFavorites failed:", err);
+  } catch {
+    // Silently fall back
   }
   return [];
 }

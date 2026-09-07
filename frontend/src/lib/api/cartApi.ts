@@ -49,14 +49,15 @@ async function safeJson(res: Response): Promise<any | null> {
 export async function fetchCart(): Promise<CartEntry[]> {
   try {
     const headers = await authHeaders();
+    if (!headers.Authorization) return [];
     const res = await fetchWithTimeout(`${BACKEND_URL}/api/cart`, {
       headers: { "Content-Type": "application/json", ...headers },
       cache: "no-store",
     });
     const data = await safeJson(res);
     if (res.ok && data?.success) return data.cart as CartEntry[];
-  } catch (err) {
-    console.warn("[cartApi] fetchCart failed:", err);
+  } catch {
+    // Silently fall back
   }
   return [];
 }

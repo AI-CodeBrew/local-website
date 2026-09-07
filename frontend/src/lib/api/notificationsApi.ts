@@ -41,14 +41,15 @@ async function safeJson(res: Response): Promise<any | null> {
 export async function fetchNotifications(): Promise<NotificationEntry[]> {
   try {
     const headers = await authHeaders();
+    if (!headers.Authorization) return [];
     const res = await fetchWithTimeout(`${BACKEND_URL}/api/notifications`, {
       headers: { "Content-Type": "application/json", ...headers },
       cache: "no-store",
     });
     const data = await safeJson(res);
     if (res.ok && data?.success) return data.notifications as NotificationEntry[];
-  } catch (err) {
-    console.warn("[notificationsApi] fetchNotifications failed:", err);
+  } catch {
+    // Silently fall back
   }
   return [];
 }

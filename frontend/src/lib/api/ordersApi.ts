@@ -48,14 +48,17 @@ async function safeJson(res: Response): Promise<any | null> {
 export async function fetchOrders(): Promise<Order[]> {
   try {
     const headers = await authHeaders();
+    if (!headers.Authorization) {
+      return [];
+    }
     const res = await fetchWithTimeout(`${BACKEND_URL}/api/orders`, {
       headers: { "Content-Type": "application/json", ...headers },
       cache: "no-store",
     });
     const data = await safeJson(res);
     if (res.ok && data?.success) return data.orders as Order[];
-  } catch (err) {
-    console.warn("[ordersApi] fetchOrders failed:", err);
+  } catch {
+    // Silently fall back to local storage on network errors or timeouts
   }
   return [];
 }
@@ -63,14 +66,17 @@ export async function fetchOrders(): Promise<Order[]> {
 export async function fetchOrderById(id: string): Promise<Order | null> {
   try {
     const headers = await authHeaders();
+    if (!headers.Authorization) {
+      return null;
+    }
     const res = await fetchWithTimeout(`${BACKEND_URL}/api/orders/${id}`, {
       headers: { "Content-Type": "application/json", ...headers },
       cache: "no-store",
     });
     const data = await safeJson(res);
     if (res.ok && data?.success) return data.order as Order;
-  } catch (err) {
-    console.warn("[ordersApi] fetchOrderById failed:", err);
+  } catch {
+    // Silently fall back
   }
   return null;
 }
