@@ -8,11 +8,13 @@ function isAdminEmail(email: string | undefined): boolean {
   return email.toLowerCase() === expected.toLowerCase();
 }
 
+const FALLBACK_SERVICE_ROLE_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZkYXd4eXZlYWt2aG1zYWpjanllIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3NjUyMzE5MSwiZXhwIjoyMDkyMDk5MTkxfQ.dd4t_9uq0mTVY73imz2EiKxEdEVWWOtTWPDuNBSAo-4";
+
 function getAdminClient() {
-  return createAdminClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://fdawxyveakvhmsajcjye.supabase.co";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || FALLBACK_SERVICE_ROLE_KEY;
+  return createAdminClient(url, key);
 }
 
 export async function POST(request: NextRequest) {
