@@ -17,7 +17,7 @@ export default function CataloguePage() {
   const [showFilters, setShowFilters] = useState(false);
   const [stockFilter, setStockFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");
-  /** null = use full bounds from loaded products (avoids hiding items outside the old 50–2000 default). */
+  /** null = use full bounds from loaded products (avoids hiding items outside the old 50–2000 default)....... */
   const [priceRange, setPriceRange] = useState<[number, number] | null>(null);
   const [visibleCount, setVisibleCount] = useState(8);
 
@@ -95,11 +95,10 @@ export default function CataloguePage() {
           <button
             key={tab.id}
             onClick={() => switchTab(tab.id)}
-            className={`flex-1 md:flex-none md:min-w-[200px] p-4 rounded-card border text-left transition-colors ${
-              catalogTab === tab.id
+            className={`flex-1 md:flex-none md:min-w-[200px] p-4 rounded-card border text-left transition-colors ${catalogTab === tab.id
                 ? "border-primary bg-primary/5 shadow-subtle"
                 : "border-border hover:border-primary/50"
-            }`}
+              }`}
           >
             <p className="font-heading font-semibold text-sm">{tab.label}</p>
             <p className="text-[11px] text-muted-foreground mt-0.5">{tab.desc}</p>
@@ -128,9 +127,8 @@ export default function CataloguePage() {
           <button
             key={cat}
             onClick={() => { setActiveCategory(cat); setVisibleCount(8); }}
-            className={`h-9 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${
-              activeCategory === cat ? "bg-primary text-primary-foreground" : "border border-border hover:border-primary"
-            }`}
+            className={`h-9 px-4 rounded-pill text-sm font-medium whitespace-nowrap transition-colors flex-shrink-0 ${activeCategory === cat ? "bg-primary text-primary-foreground" : "border border-border hover:border-primary"
+              }`}
           >
             {cat}
           </button>
