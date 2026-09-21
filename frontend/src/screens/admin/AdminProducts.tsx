@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, X, ImagePlus, ChevronUp, ChevronDown, Star, FileSpreadsheet, LayoutTemplate, Sparkles, ShoppingCart, Heart } from "lucide-react";
+import { Plus, Pencil, Trash2, X, ImagePlus, ChevronUp, ChevronDown, Star, FileSpreadsheet, LayoutTemplate, Sparkles, ShoppingCart, Heart, Search } from "lucide-react";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { ProductMedia } from "@/components/ProductMedia";
 import { ProductMembersDialog } from "@/screens/admin/ProductMembersDialog";
@@ -129,6 +129,7 @@ export default function AdminProductsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [search, setSearch] = useState("");
   const [membersDialog, setMembersDialog] = useState<{ product: Product; kind: "cart" | "favorite" } | null>(null);
 
   const pendingPreviewUrls = useMemo(() => pendingFiles.map(f => URL.createObjectURL(f)), [pendingFiles]);
@@ -142,6 +143,12 @@ export default function AdminProductsPage() {
     queryKey: ["admin-products"],
     queryFn: fetchAdminProductsFromDb,
   });
+
+  const filteredProds = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return prods;
+    return prods.filter(p => p.name.toLowerCase().includes(q));
+  }, [prods, search]);
 
   useEffect(() => {
     if (error) toast.error((error as Error).message || "Failed to load products");
@@ -506,6 +513,27 @@ export default function AdminProductsPage() {
           </div>
         </div>
 
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
+          <Input
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+            placeholder="Search products by name…"
+            className="pl-9 pr-9"
+            aria-label="Search products by name"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear search"
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
+
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading products…</p>
         ) : (
@@ -529,8 +557,14 @@ export default function AdminProductsPage() {
                       No products in Supabase yet. Add one or run the SQL migration in the Supabase dashboard.
                     </td>
                   </tr>
+                ) : filteredProds.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      No products match “{search.trim()}”.
+                    </td>
+                  </tr>
                 ) : (
-                  prods.map(p => (
+                  filteredProds.map(p => (
                     <tr key={p.id} className="border-b border-border last:border-0">
                       <td className="p-3">
                         <div className="flex items-center gap-2 min-w-0">
