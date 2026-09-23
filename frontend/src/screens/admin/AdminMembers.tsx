@@ -1,11 +1,28 @@
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Download } from "lucide-react";
+import { Download, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/layout/AdminLayout";
 import { fetchMembershipApplications } from "@/lib/supabase/applicationsApi";
+import type { Application } from "@/data/mockData";
+
+type SearchField = "name" | "email" | "whatsapp" | "city" | "businessName";
+
+const SEARCH_FIELDS: { value: SearchField; label: string }[] = [
+  { value: "name", label: "Name" },
+  { value: "email", label: "Email" },
+  { value: "whatsapp", label: "Phone" },
+  { value: "city", label: "City" },
+  { value: "businessName", label: "Business" },
+];
+
+function fieldValue(m: Application, field: SearchField): string {
+  if (field === "whatsapp") return m.whatsapp ? `+92${m.whatsapp}` : "";
+  return m[field] || "";
+}
 
 function formatJoined(iso: string) {
   try {
@@ -27,6 +44,29 @@ export default function AdminMembersPage() {
   }, [error]);
 
   const approved = apps.filter(a => a.status === "approved");
+
+  const [searchField, setSearchField] = useState<SearchField>("name");
+  const [query, setQuery] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function onClickOutside(e: MouseEvent) {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!q) return approved;
+    return approved.filter(m => fieldValue(m, searchField).toLowerCase().includes(q));
+  }, [approved, searchField, q]);
+
+  const suggestions = q ? filtered.slice(0, 8) : [];
 
   const downloadCSV = () => {
     if (approved.length === 0) {
@@ -101,6 +141,79 @@ export default function AdminMembersPage() {
           </div>
         </div>
 
+        <div ref={searchBoxRef} className="relative max-w-lg flex gap-2">
+          <select
+            value={searchField}
+            onChange={e => {
+              setSearchField(e.target.value as SearchField);
+              setDropdownOpen(true);
+            }}
+            className="h-9 rounded-md border border-border bg-card px-2 text-sm shrink-0"
+            aria-label="Search field"
+          >
+            {SEARCH_FIELDS.map(f => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden />
+            <Input
+              value={query}
+              onChange={e => {
+                setQuery(e.target.value);
+                setDropdownOpen(true);
+              }}
+              onFocus={() => setDropdownOpen(true)}
+              placeholder={`Search by ${SEARCH_FIELDS.find(f => f.value === searchField)?.label.toLowerCase()}…`}
+              className="pl-9 pr-9"
+              aria-label={`Search members by ${searchField}`}
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setDropdownOpen(false);
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X size={16} />
+              </button>
+            )}
+
+            {dropdownOpen && query && (
+              <div className="absolute z-20 mt-1 w-full rounded-md border border-border bg-card shadow-lg max-h-72 overflow-y-auto">
+                {suggestions.length === 0 ? (
+                  <p className="p-3 text-sm text-muted-foreground">No members match “{query.trim()}”.</p>
+                ) : (
+                  suggestions.map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setQuery(fieldValue(m, searchField));
+                        setDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-muted/60 border-b border-border last:border-0"
+                    >
+                      <span className="font-medium">{m.name}</span>
+                      <span className="text-muted-foreground"> · {fieldValue(m, searchField) || "—"}</span>
+                    </button>
+                  ))
+                )}
+                {filtered.length > suggestions.length && (
+                  <p className="px-3 py-1.5 text-xs text-muted-foreground border-t border-border">
+                    +{filtered.length - suggestions.length} more match{filtered.length - suggestions.length !== 1 ? "es" : ""} below
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
         {isLoading ? (
           <p className="text-sm text-muted-foreground">Loading members…</p>
         ) : (
@@ -128,8 +241,14 @@ export default function AdminMembersPage() {
                       .
                     </td>
                   </tr>
+                ) : filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
+                      No members match “{query.trim()}”.
+                    </td>
+                  </tr>
                 ) : (
-                  approved.map(m => (
+                  filtered.map(m => (
                     <tr key={m.id} className="border-b border-border last:border-0">
                       <td className="p-3 font-medium">{m.name}</td>
                       <td className="p-3 text-muted-foreground hidden lg:table-cell max-w-[220px] truncate">
