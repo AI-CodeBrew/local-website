@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Download, Search, X } from "lucide-react";
+import { Download, Search, X, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminLayout } from "@/components/layout/AdminLayout";
@@ -30,6 +30,27 @@ function formatJoined(iso: string) {
   } catch {
     return "—";
   }
+}
+
+type PeriodMode = "all" | "week" | "month" | "custom";
+
+const PERIOD_OPTIONS: { value: PeriodMode; label: string }[] = [
+  { value: "all", label: "All time" },
+  { value: "week", label: "This week" },
+  { value: "month", label: "This month" },
+  { value: "custom", label: "Custom range" },
+];
+
+/** Monday-start week. */
+function startOfWeek(d: Date) {
+  const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = date.getDay();
+  date.setDate(date.getDate() - (day === 0 ? 6 : day - 1));
+  return date;
+}
+
+function startOfMonth(d: Date) {
+  return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
 export default function AdminMembersPage() {
@@ -67,6 +88,34 @@ export default function AdminMembersPage() {
   }, [approved, searchField, q]);
 
   const suggestions = q ? filtered.slice(0, 8) : [];
+
+  const [periodMode, setPeriodMode] = useState<PeriodMode>("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+
+  const periodRange = useMemo((): { start: Date | null; end: Date | null } => {
+    const now = new Date();
+    if (periodMode === "week") return { start: startOfWeek(now), end: now };
+    if (periodMode === "month") return { start: startOfMonth(now), end: now };
+    if (periodMode === "custom") {
+      return {
+        start: customFrom ? new Date(`${customFrom}T00:00:00`) : null,
+        end: customTo ? new Date(`${customTo}T23:59:59`) : null,
+      };
+    }
+    return { start: null, end: null };
+  }, [periodMode, customFrom, customTo]);
+
+  const periodFiltered = useMemo(() => {
+    const { start, end } = periodRange;
+    if (!start && !end) return filtered;
+    return filtered.filter(m => {
+      const joined = new Date(m.appliedAt);
+      if (start && joined < start) return false;
+      if (end && joined > end) return false;
+      return true;
+    });
+  }, [filtered, periodRange]);
 
   const downloadCSV = () => {
     if (approved.length === 0) {
@@ -138,6 +187,58 @@ export default function AdminMembersPage() {
             <Link href="/admin/applications" className="text-sm font-medium text-primary hover:underline">
               Review applications →
             </Link>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="rounded-card border border-border bg-card p-4 flex items-center gap-3">
+            <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Users size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Total members</p>
+              <p className="font-heading font-bold text-xl">Total member : {approved.length.toLocaleString()}</p>
+            </div>
+          </div>
+
+          <div className="rounded-card border border-border bg-card p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">Members joined —</p>
+              <select
+                value={periodMode}
+                onChange={e => setPeriodMode(e.target.value as PeriodMode)}
+                className="h-8 rounded-md border border-border bg-background px-2 text-xs"
+                aria-label="Count members joined in period"
+              >
+                {PERIOD_OPTIONS.map(o => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {periodMode === "custom" && (
+              <div className="flex items-center gap-2 text-xs">
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={e => setCustomFrom(e.target.value)}
+                  className="h-8 rounded-md border border-border bg-background px-2"
+                  aria-label="From date"
+                />
+                <span className="text-muted-foreground">to</span>
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={e => setCustomTo(e.target.value)}
+                  className="h-8 rounded-md border border-border bg-background px-2"
+                  aria-label="To date"
+                />
+              </div>
+            )}
+
+            <p className="font-heading font-bold text-xl">{periodFiltered.length.toLocaleString()}</p>
           </div>
         </div>
 
@@ -241,14 +342,16 @@ export default function AdminMembersPage() {
                       .
                     </td>
                   </tr>
-                ) : filtered.length === 0 ? (
+                ) : periodFiltered.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                      No members match “{query.trim()}”.
+                      {query.trim()
+                        ? `No members match “${query.trim()}” in the selected period.`
+                        : "No members joined in the selected period."}
                     </td>
                   </tr>
                 ) : (
-                  filtered.map(m => (
+                  periodFiltered.map(m => (
                     <tr key={m.id} className="border-b border-border last:border-0">
                       <td className="p-3 font-medium">{m.name}</td>
                       <td className="p-3 text-muted-foreground hidden lg:table-cell max-w-[220px] truncate">
