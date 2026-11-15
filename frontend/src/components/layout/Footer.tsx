@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { Facebook, Instagram, MessageCircle } from "lucide-react";
+import { COMPANY, POLICY_LINKS } from "@/lib/company";
 
 const footerLinks = [
   { label: "How it works", href: "/#how-it-works" },
   { label: "Register", href: "/apply" },
   { label: "Member login", href: "/login" },
-  { label: "WhatsApp support", href: "https://wa.me/923001234567" },
+  { label: "FAQs", href: "/faqs" },
+  { label: "WhatsApp support", href: COMPANY.whatsappUrl },
 ];
 
 const socialLinks = [
@@ -34,12 +36,21 @@ export function Footer() {
               Pakistan&apos;s direct-importer B2B platform. Wholesale the way it should be — from Lahore.
             </p>
             <div className="mt-4 space-y-1">
-              <p className="text-sm text-muted-foreground"><span className="text-primary-foreground font-medium">Head Office:</span> 206-CCA2 Phase 6 DHA Lahore</p>
-              <p className="text-sm text-muted-foreground"><span className="text-primary-foreground font-medium">Shop:</span> G-131 Central Plaza Karachi</p>
-              <p className="text-sm text-muted-foreground"><span className="text-primary-foreground font-medium">Warehouse:</span> —</p>
+              <p className="text-sm text-muted-foreground">
+                <span className="text-primary-foreground font-medium">Head Office:</span> {COMPANY.headOffice}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                <span className="text-primary-foreground font-medium">Karachi:</span> {COMPANY.karachi}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                <span className="text-primary-foreground font-medium">Customer Service:</span>{" "}
+                <a href={COMPANY.telUrl} className="hover:text-primary transition-colors">
+                  {COMPANY.phoneDisplay}
+                </a>
+              </p>
             </div>
             <div className="flex gap-3 mt-5">
-              {socialLinks.map(s => (
+              {socialLinks.map((s) => (
                 <a
                   key={s.label}
                   href={s.href}
@@ -57,7 +68,7 @@ export function Footer() {
           <div>
             <p className="font-heading font-semibold text-primary-foreground text-sm mb-4">Quick links</p>
             <ul className="space-y-2.5">
-              {footerLinks.map(l => (
+              {footerLinks.map((l) => (
                 <li key={l.label}>
                   {l.href.startsWith("http") ? (
                     <a
@@ -76,22 +87,37 @@ export function Footer() {
                 </li>
               ))}
             </ul>
+            <p className="font-heading font-semibold text-primary-foreground text-sm mb-4 mt-8">Policies</p>
+            <ul className="space-y-2.5">
+              {POLICY_LINKS.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div>
             <p className="font-heading font-semibold text-primary-foreground text-sm mb-4">Get in touch</p>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              Questions about bulk pricing or membership? Our team replies on WhatsApp.
+              Questions about bulk pricing or membership? Call or message us on WhatsApp.
             </p>
             <a
-              href="https://wa.me/923001234567"
+              href={COMPANY.whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 h-10 px-5 rounded-pill bg-olive text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
             >
               <MessageCircle size={16} />
-              WhatsApp us
+              WhatsApp {COMPANY.phoneDisplay}
             </a>
+            <p className="text-sm text-muted-foreground mt-4">
+              <a href={`mailto:${COMPANY.email}`} className="hover:text-primary transition-colors">
+                {COMPANY.email}
+              </a>
+            </p>
           </div>
         </div>
       </div>
