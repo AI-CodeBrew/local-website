@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
 import type { Session } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { Member } from "@/data/mockData";
@@ -7,9 +8,11 @@ import {
   fetchMyMembershipApplicationForUser,
   tryInsertMembershipFromSignupMetadata,
 } from "@/lib/supabase/applicationsApi";
-import { memberSignInErrorMessage } from "@/lib/authMessages";
+import { memberSignInErrorMessage, WRONG_CREDENTIALS_MESSAGE } from "@/lib/authMessages";
+import { adminSignIn, type AdminSignInResult } from "@/lib/api/adminAuthApi";
 import { isCorruptAuthSessionError } from "@/lib/supabase/authErrors";
 import { checkSubscriptionStatus } from "@/lib/api/subscriptionApi";
+import { checkSessionWindow, clearSessionWindow, startSessionWindow } from "@/lib/sessionPolicy";
 
 type SubscriptionStatus = "pending" | "active" | "rejected" | "expired" | "none";
 
@@ -18,8 +21,9 @@ interface AuthState {
   isLoggedIn: boolean;
   isAdmin: boolean;
   member: Member | null;
-  login: (email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
-  adminLogin: (email: string, password: string) => Promise<{ ok: boolean; message?: string }>;
+  /** `remember`: stay signed in after the browser closes (for up to 12 hours). */
+  login: (email: string, password: string, remember?: boolean) => Promise<{ ok: boolean; message?: string }>;
+  adminLogin: (email: string, password: string, remember?: boolean) => Promise<Omit<AdminSignInResult, "session">>;
   /** Re-load member/admin state from the current Supabase session (e.g. after registration completes). */
   refreshAuth: () => Promise<void>;
   logout: () => Promise<void>;
@@ -52,8 +56,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriptionStatus, setSubscriptionStatus] = useState<SubscriptionStatus>("none");
   const [subscriptionLoading, setSubscriptionLoading] = useState(true);
+  // When the current sign-in has to end (see lib/sessionPolicy.ts); null when signed out.
+  const sessionEndsAt = useRef<number | null>(null);
+
+  const endSession = useCallback(async () => {
+    sessionEndsAt.current = null;
+    clearSessionWindow();
+    // Let Supabase finish the auth event that may have led here before signing out.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Only this browser: the user may also be signed in on another device.
+    await createClient().auth.signOut({ scope: "local" });
+    setIsAdmin(false);
+    setIsLoggedIn(false);
+    setMember(null);
+  }, []);
 
   const applySession = useCallback(async (session: Session | null) => {
+    if (session?.user) {
+      const sessionWindow = checkSessionWindow(session);
+      if (!sessionWindow.ok) {
+        await endSession();
+        return;
+      }
+      sessionEndsAt.current = sessionWindow.endsAt;
+    } else {
+      sessionEndsAt.current = null;
+    }
     applyAdminFromSession(session, setIsAdmin);
     if (!session?.user) {
       setIsLoggedIn(false);
@@ -91,7 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoggedIn(false);
       setMember(null);
     }
-  }, []);
+  }, [endSession]);
 
   const refreshAuth = useCallback(async () => {
     const supabase = createClient();
@@ -150,12 +178,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applySession]);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const expected = process.env.NEXT_PUBLIC_ADMIN_EMAIL?.trim();
-      if (expected && email.trim().toLowerCase() === expected.toLowerCase()) {
-        return { ok: false, message: "Use the admin login page for this account." };
+  // End the session on time even while the page stays open.
+  useEffect(() => {
+    if (!isLoggedIn && !isAdmin) return;
+    const check = () => {
+      const end = sessionEndsAt.current;
+      if (end != null && Date.now() >= end) {
+        void endSession().then(() => toast.info("Your session has ended. Please sign in again."));
       }
+    };
+    const id = setInterval(check, 30_000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [isLoggedIn, isAdmin, endSession]);
+
+  const memberSignIn = useCallback(
+    async (email: string, password: string) => {
       const supabase = createClient();
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
@@ -205,20 +246,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySession],
   );
 
+  const login = useCallback(
+    async (email: string, password: string, remember = false) => {
+      if (isAdminEmail(email.trim())) {
+        // The admin account never signs in here, and the reply must look exactly like a
+        // wrong password: this page shouldn't reveal which email is the admin's, or let
+        // anyone guess the admin password around the admin login's attempt limit.
+        await new Promise(resolve => setTimeout(resolve, 300 + Math.random() * 400));
+        return { ok: false, message: WRONG_CREDENTIALS_MESSAGE };
+      }
+      // Set before signing in, so the new session is accepted the moment it arrives.
+      startSessionWindow(remember);
+      const result = await memberSignIn(email, password);
+      if (!result.ok) clearSessionWindow();
+      return result;
+    },
+    [memberSignIn],
+  );
+
   const adminLogin = useCallback(
-    async (email: string, password: string) => {
-      const expected = process.env.NEXT_PUBLIC_ADMIN_EMAIL?.trim();
-      if (!expected) {
-        return { ok: false, message: "NEXT_PUBLIC_ADMIN_EMAIL is not set in the environment." };
-      }
+    async (email: string, password: string, remember = false) => {
+      // Checked by the backend, which also limits failed attempts.
+      const { session, ...result } = await adminSignIn(email.trim().toLowerCase(), password);
+      if (!result.ok || !session) return result;
+      startSessionWindow(remember);
       const supabase = createClient();
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error || !data.user) {
-        return { ok: false, message: error?.message ?? "Invalid email or password." };
-      }
-      if (data.user.email?.toLowerCase() !== expected.toLowerCase()) {
-        await supabase.auth.signOut();
-        return { ok: false, message: "This account is not authorized as admin." };
+      const { data, error } = await supabase.auth.setSession(session);
+      if (error || !data.session) {
+        clearSessionWindow();
+        return { ok: false, message: "Signed in, but the session couldn't be started. Try again." };
       }
       await applySession(data.session);
       return { ok: true };
@@ -227,6 +283,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logoutAdmin = useCallback(async () => {
+    sessionEndsAt.current = null;
+    clearSessionWindow();
     const supabase = createClient();
     await supabase.auth.signOut();
     setIsAdmin(false);
@@ -235,6 +293,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    sessionEndsAt.current = null;
+    clearSessionWindow();
     await createClient().auth.signOut();
     setIsLoggedIn(false);
     setMember(null);

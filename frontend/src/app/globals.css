@@ -189,6 +189,54 @@
   animation: marquee 30s linear infinite;
 }
 
+/* Home page hero: the seller-portal preview (PortalTour). Every element's normal style is its
+   final state, so with reduced motion each scene simply shows how it ends. */
+@keyframes tour-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+@keyframes tour-pop {
+  0% { opacity: 0; transform: scale(0.85); }
+  70% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes tour-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes tour-fill-x {
+  from { transform: scaleX(0); }
+}
+@keyframes tour-fill-y {
+  from { transform: scaleY(0); }
+}
+@keyframes tour-press {
+  50% { transform: scale(0.95); }
+}
+@keyframes tour-cursor {
+  0% { opacity: 0; transform: translate(70px, 46px); }
+  30% { opacity: 1; }
+  80% { transform: none; }
+  90% { transform: scale(0.82); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes tour-progress {
+  from { transform: scaleX(0); }
+}
+.tour-in { animation: tour-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both; }
+.tour-pop { animation: tour-pop 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0s) both; }
+.tour-type { animation: tour-type var(--dur, 1s) steps(var(--n, 20), end) var(--d, 0s) both; }
+.tour-fill-x { transform-origin: left; animation: tour-fill-x var(--dur, 0.6s) ease-out var(--d, 0s) both; }
+.tour-fill-y { transform-origin: top; animation: tour-fill-y var(--dur, 0.5s) ease-out var(--d, 0s) both; }
+.tour-press { animation: tour-press 0.3s ease-in-out var(--d, 0s) both; }
+.tour-cursor { animation: tour-cursor 0.9s ease-out var(--d, 0s) both; }
+.tour-progress { transform-origin: left; animation: tour-progress var(--dur, 6s) linear both; }
+.tour-paused,
+.tour-paused * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tour-in, .tour-pop, .tour-type, .tour-fill-x, .tour-fill-y, .tour-press, .tour-progress { animation: none; }
+  .tour-cursor { display: none; }
+}
+
 /* Checkmark animation */
 @keyframes checkmark-bounce {
   0% {

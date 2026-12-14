@@ -1,14 +1,12 @@
-import { Heart, Sparkles, Lock } from "lucide-react";
+import { Heart } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Product } from "@/data/mockData";
 import { ProductMedia } from "@/components/ProductMedia";
+import { QtyInput, minOrderQty } from "@/components/QtyInput";
 import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { SellerAiModal } from "@/components/SellerAiModal";
-import { SubscriptionModal } from "@/components/SubscriptionModal";
-import { checkSubscriptionStatus } from "@/lib/api/subscriptionApi";
 
 interface Props {
   product: Product;
@@ -16,14 +14,11 @@ interface Props {
 }
 
 export function ProductCard({ product, deliveryPrice }: Props) {
-  const [qty, setQty] = useState(product.moq);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
-  const [subModalOpen, setSubModalOpen] = useState(false);
-  const [subStatus, setSubStatus] = useState<"pending" | "active" | "rejected" | "expired" | "none">("none");
+  const [qty, setQty] = useState(minOrderQty(product.moq));
   const { isFavorite, toggleFavorite } = useFavorites();
   const wishlisted = isFavorite(product.id);
-  const { addItem } = useCart();
-  const { member } = useAuth();
+  const { items, addItem, updateQty, closeCart } = useCart();
+  const router = useRouter();
   const isSoldOut = product.status === "sold_out";
 
   const badge = isSoldOut
@@ -47,21 +42,17 @@ export function ProductCard({ product, deliveryPrice }: Props) {
     });
   };
 
-  const handleAiClick = async () => {
-    const email = member?.email || "";
-    if (!email) {
-      setSubModalOpen(true);
-      return;
-    }
-
-    const sub = await checkSubscriptionStatus(email);
-    setSubStatus(sub.status);
-
-    if (sub.isSubscribed) {
-      setAiModalOpen(true);
+  // Puts exactly the chosen quantity of this product in the cart and goes
+  // straight to checkout (if it's already in the cart, its quantity is set to
+  // the chosen one rather than added to, so tapping twice doesn't double it).
+  const handleBuyNow = () => {
+    if (items.some(i => i.productId === product.id)) {
+      updateQty(product.id, qty);
     } else {
-      setSubModalOpen(true);
+      handleAdd();
     }
+    closeCart();
+    router.push("/checkout");
   };
 
   return (
@@ -92,9 +83,6 @@ export function ProductCard({ product, deliveryPrice }: Props) {
         </div>
 
         <div className="p-4 space-y-2">
-          <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-            {product.category}
-          </span>
           <h3 className="font-heading font-semibold text-base line-clamp-2 hover:text-primary transition-colors">
             {product.name}
           </h3>
@@ -114,17 +102,7 @@ export function ProductCard({ product, deliveryPrice }: Props) {
       <div className="p-4 pt-0 space-y-3">
         {!isSoldOut ? (
           <>
-            <div className="flex items-center justify-between gap-2">
-              <button
-                onClick={() => setQty(Math.max(product.moq, qty - 10))}
-                className="w-8 h-8 rounded border border-border flex items-center justify-center text-foreground hover:bg-muted transition-colors"
-              >-</button>
-              <span className="text-xs font-semibold">{qty} pcs</span>
-              <button
-                onClick={() => setQty(qty < 30 ? Math.min(30, qty + 10) : qty + 1)}
-                className="w-8 h-8 rounded border border-border flex items-center justify-center text-foreground hover:bg-muted transition-colors"
-              >+</button>
-            </div>
+            <QtyInput value={qty} onChange={setQty} min={minOrderQty(product.moq)} suffix="pcs" className="justify-between" />
             <div className="flex items-center gap-2">
               <button
                 onClick={handleAdd}
@@ -133,13 +111,10 @@ export function ProductCard({ product, deliveryPrice }: Props) {
                 Add to cart
               </button>
               <button
-                onClick={handleAiClick}
-                className="px-3 h-10 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-bold transition-all active:scale-[0.97] inline-flex items-center gap-1.5 shrink-0"
-                title="Generate AI Product Listing"
+                onClick={handleBuyNow}
+                className="flex-1 h-10 rounded-lg border border-primary text-primary hover:bg-primary/10 text-sm font-semibold transition-colors active:scale-[0.97]"
               >
-                <Sparkles size={14} />
-                AI Listing
-                <Lock size={12} className="text-amber-500 ml-0.5 shrink-0" />
+                Buy now
               </button>
             </div>
           </>
@@ -149,16 +124,6 @@ export function ProductCard({ product, deliveryPrice }: Props) {
           </button>
         )}
       </div>
-
-      <SellerAiModal product={product} open={aiModalOpen} onOpenChange={setAiModalOpen} />
-      <SubscriptionModal
-        isOpen={subModalOpen}
-        onClose={() => setSubModalOpen(false)}
-        userEmail={member?.email || ""}
-        userName={member?.name || ""}
-        currentStatus={subStatus}
-        onSuccess={() => setAiModalOpen(true)}
-      />
     </div>
   );
 }

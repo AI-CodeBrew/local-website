@@ -6,5 +6,7 @@ namespace NodeJS {
     NEXT_PUBLIC_ADMIN_EMAIL?: string;
     /** Flask backend base URL — all data/file operations go through it. */
     NEXT_PUBLIC_BACKEND_URL?: string;
+    /** Crisp live chat website ID (public). */
+    NEXT_PUBLIC_CRISP_WEBSITE_ID?: string;
   }
 }

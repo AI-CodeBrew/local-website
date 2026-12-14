@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight } from "lucide-react";
 
 export default function PrivacyPage() {
@@ -8,26 +9,24 @@ export default function PrivacyPage() {
     <main className="min-h-screen bg-background text-foreground font-body">
       {/* Nav — same as landing */}
       <header className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md" style={{ borderBottom: '0.5px solid rgb(249 115 22)' }}>
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center bg-primary font-mono text-sm font-bold text-primary-foreground">
-              LB
-            </span>
-            <span className="font-heading text-lg font-bold tracking-tight">THE LOCAL BABA</span>
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6 py-4">
+          <Link href="/" className="flex min-w-0 items-center gap-2">
+            <Image src="/logo-mark.png" alt="" width={32} height={32} loading="eager" className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+            <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
           </Link>
           <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
-            <Link href="/#catalog" className="transition duration-200 hover:text-primary/80">Catalog</Link>
+            <Link href="/catalog" className="transition duration-200 hover:text-primary/80">Catalog</Link>
             <Link href="/#sourcing" className="transition duration-200 hover:text-primary/80">Sourcing</Link>
             <Link href="/#how" className="transition duration-200 hover:text-primary/80">How it works</Link>
             <Link href="/#savings" className="transition duration-200 hover:text-primary/80">Pricing</Link>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link href="/login" className="hidden font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground sm:inline">
               Sign in
             </Link>
-            <Link href="/apply" className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-widest text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg">
+            <Link href="/apply" className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 whitespace-nowrap px-3.5 py-2.5 sm:px-4 font-mono text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg">
               Register free
-              <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>
         </div>
@@ -138,14 +137,14 @@ export default function PrivacyPage() {
         <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-16 md:grid-cols-4">
           <div className="md:col-span-2">
             <div className="flex items-center gap-2">
-              <span className="grid h-8 w-8 place-items-center bg-white font-mono text-sm font-bold text-orange-500">LB</span>
+              <span className="grid h-8 w-8 shrink-0 place-items-center bg-white"><Image src="/logo-mark.png" alt="" width={24} height={24} className="h-6 w-6" /></span>
               <span className="font-heading text-lg font-bold tracking-tight text-white">THE LOCAL BABA</span>
             </div>
             <p className="mt-4 max-w-sm text-sm text-white/80">
               The B2B sourcing platform for Pakistani resellers. Direct-importer rates, tested SKUs, 48-hour dispatch.
             </p>
             <div className="mt-4 space-y-1">
-              <p className="text-sm text-white/80"><span className="font-semibold text-white">Head Office:</span> 206-CCA2 Phase 6 DHA Lahore</p>
+              <p className="text-sm text-white/80"><span className="font-semibold text-white">Head Office:</span> Building No. 140, Second Floor, CCA-2 DHA Phase 6 Lahore</p>
               <p className="text-sm text-white/80"><span className="font-semibold text-white">Shop:</span> G-131 Central Plaza Karachi</p>
               <p className="text-sm text-white/80"><span className="font-semibold text-white">Warehouse:</span> —</p>
             </div>
@@ -153,7 +152,7 @@ export default function PrivacyPage() {
           <div>
             <div className="font-mono text-[11px] uppercase tracking-widest text-white font-bold">Platform</div>
             <ul className="mt-4 space-y-2 text-sm">
-              <li><Link href="/#catalog" className="text-white hover:text-slate-800 transition-colors">Catalog</Link></li>
+              <li><Link href="/catalog" className="text-white hover:text-slate-800 transition-colors">Catalog</Link></li>
               <li><Link href="/#sourcing" className="text-white hover:text-slate-800 transition-colors">Sourcing</Link></li>
               <li><Link href="/#how" className="text-white hover:text-slate-800 transition-colors">How it works</Link></li>
               <li><Link href="/#savings" className="text-white hover:text-slate-800 transition-colors">Pricing</Link></li>

@@ -3,6 +3,7 @@ import { useParams } from "next/navigation";
 import { CheckCircle, Copy, Check } from "lucide-react";
 import { useState } from "react";
 import { useOrders } from "@/contexts/OrdersContext";
+import { BankDetailsCard, bankDetailsText } from "@/components/BankDetailsCard";
 
 export default function OrderConfirmationPage() {
   const params = useParams();
@@ -31,7 +32,7 @@ export default function OrderConfirmationPage() {
   ];
 
   const copyAll = () => {
-    const text = `Bank: UBL\nAccount Title: FINK TECH\nAccount #: 0673388681734\nAmount: Rs ${totalAmount}\nReference: ${orderId}`;
+    const text = `${bankDetailsText()}\nAmount: Rs ${totalAmount}\nReference: ${orderId}`;
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -52,12 +53,8 @@ export default function OrderConfirmationPage() {
         {/* Payment reminder */}
         <div className="bg-amber-50 border border-amber-200 rounded-card p-5 space-y-3">
           <p className="text-sm font-medium">To confirm your order, transfer Rs {totalAmount} to:</p>
-          <div className="space-y-1 text-sm">
-            <p>Bank: <strong>UBL</strong></p>
-            <p>Account Title: <strong>FINK TECH</strong></p>
-            <p>Account #: <strong className="font-mono">0673388681734</strong></p>
-            <p className="text-muted-foreground text-xs">Use order #{orderId} as your transfer reference</p>
-          </div>
+          <BankDetailsCard />
+          <p className="text-muted-foreground text-xs">Use order #{orderId} as your transfer reference</p>
           <button onClick={copyAll} className="flex items-center gap-2 h-9 px-4 rounded-lg border border-border text-sm hover:bg-card transition-colors">
             {copied ? <Check size={14} /> : <Copy size={14} />}
             {copied ? "Copied!" : "Copy all details"}

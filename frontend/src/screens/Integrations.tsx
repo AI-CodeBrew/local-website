@@ -306,7 +306,7 @@ export default function IntegrationsScreen() {
                 ? "Your $10 payment proof has been submitted and is waiting for Admin confirmation. Shopify Integration will unlock automatically once Admin confirms your payment."
                 : subStatus === "expired"
                 ? "Your 30-day subscription has expired. Please renew your $10/month subscription to reconnect your Shopify store."
-                : "A $10/month subscription is required. Transfer to Meezan Bank and submit your screenshot proof to unlock full Shopify store integration."}
+                : "A $10/month subscription is required. Transfer to our UBL account and submit your screenshot proof to unlock full Shopify store integration."}
             </p>
           </div>
           {subStatus === "pending" ? (

@@ -8,12 +8,12 @@ import { Footer } from "@/components/layout/Footer";
 import { CheckCircle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { registerMember } from "@/lib/supabase/applicationsApi";
+import { CityCombobox } from "@/components/CityCombobox";
 
 const sellOptions = ["Fashion & clothing", "Electronics accessories", "Home & kitchen", "Beauty & personal care", "Kids & toys", "Other"];
 const whereOptions = ["Instagram / TikTok", "Daraz", "Physical retail shop", "Facebook Marketplace", "WhatsApp customers", "Other"];
 const volumeOptions = ["Under Rs 20,000", "Rs 20,000 – 1,00,000", "Rs 1,00,000 – 5,00,000", "Rs 5,00,000+"];
 const heardOptions = ["Instagram", "TikTok", "WhatsApp forward", "Friend or colleague", "Google search", "Other"];
-const cities = ["Lahore", "Karachi", "Islamabad", "Faisalabad", "Rawalpindi", "Multan", "Peshawar", "Quetta", "Other"];
 
 const benefits = [
   "Direct-importer pricing on 300+ products",
@@ -243,18 +243,12 @@ export default function ApplyPage() {
                   </div>
                   <div>
                     <label className="text-sm font-medium block mb-1">City *</label>
-                    <select
+                    <CityCombobox
                       value={form.city}
-                      onChange={e => update("city", e.target.value)}
+                      onChange={city => update("city", city)}
+                      aria-invalid={!!errors.city}
                       className={`w-full h-11 px-3 rounded-lg border ${errors.city ? "border-danger" : "border-border"} bg-card focus:border-primary focus:outline-none`}
-                    >
-                      <option value="">Select City</option>
-                      {cities.map(c => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
+                    />
                     {errors.city && <p className="text-danger text-xs mt-1">{errors.city}</p>}
                   </div>
                 </div>

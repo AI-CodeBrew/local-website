@@ -78,7 +78,7 @@ export default function CommunityPage() {
               Need help with an order or want to ask about bulk pricing? Message our team directly.
             </p>
             <a
-              href="https://wa.me/923001234567"
+              href="https://wa.me/923394223327"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 h-10 px-5 rounded-lg bg-olive text-primary-foreground text-sm font-semibold mt-4 hover:opacity-90 transition-opacity"
