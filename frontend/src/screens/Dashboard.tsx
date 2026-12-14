@@ -3,7 +3,6 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  Bell,
   BookOpen,
   CheckCircle2,
   ChevronRight,
@@ -19,7 +18,6 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useOrders } from "@/contexts/OrdersContext";
 import { useCart } from "@/contexts/CartContext";
-import { useNotifications } from "@/contexts/NotificationsContext";
 import { useMergedCatalog } from "@/hooks/useMergedCatalog";
 import { fetchManualInvoices } from "@/lib/api/manualInvoicesApi";
 import { greetingFor, invoiceStats, orderStats, plural, rupees, savingsVsMarket } from "@/lib/dashboardStats";
@@ -222,7 +220,6 @@ export default function DashboardPage() {
   const { member } = useAuth();
   const { orders, isLoadingOrders } = useOrders();
   const { items: cartItems, itemCount, total: cartTotal, openCart } = useCart();
-  const { unreadCount } = useNotifications();
   const { merged: products, isLoading: productsLoading, error: productsError } = useMergedCatalog();
   const invoicesQuery = useQuery({
     queryKey: ["member-manual-invoices", member?.id],
@@ -319,7 +316,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Quick links */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {cartItems.length > 0 ? (
             <QuickLink
               icon={ShoppingCart}
@@ -331,13 +328,6 @@ export default function DashboardPage() {
           ) : (
             <QuickLink icon={ShoppingCart} title="Your cart is empty" note="Browse the catalogue" href="/catalogue" />
           )}
-          <QuickLink
-            icon={Bell}
-            title={unreadCount > 0 ? plural(unreadCount, "unread notification") : "No new notifications"}
-            note={unreadCount > 0 ? "View your notifications" : "You're all caught up"}
-            href="/notifications"
-            highlight={unreadCount > 0}
-          />
           {!hydrated || invoicesQuery.isLoading ? (
             <QuickLink icon={Receipt} title="Sales invoiced this month" note="Loading…" href="/invoice/history" />
           ) : invoices.invoicesThisMonth > 0 ? (

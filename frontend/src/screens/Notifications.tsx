@@ -2,18 +2,6 @@ import { useMemo } from "react";
 import { Bell, Trash2, CheckCheck } from "lucide-react";
 import { useNotifications } from "@/contexts/NotificationsContext";
 
-const ICONS: Record<string, string> = {
-  order_placed: "🧾",
-  payment_confirmed: "✅",
-  order_dispatched: "🚚",
-  order_delivered: "📦",
-  order_cancelled: "⚠️",
-  subscription_pending: "⏳",
-  subscription_active: "🎉",
-  subscription_rejected: "⚠️",
-  blast: "📣",
-};
-
 function formatTimestamp(iso: string): string {
   try {
     return new Date(iso).toLocaleString("en-PK", {
@@ -91,7 +79,6 @@ export default function NotificationsPage() {
                 n.isRead ? "bg-card border-border" : "bg-primary/5 border-primary/20"
               }`}
             >
-              <span className="text-xl leading-none mt-0.5">{n.icon || ICONS[n.type] || "🔔"}</span>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2">
                   <p className={`text-sm ${n.isRead ? "font-medium text-foreground" : "font-bold text-foreground"}`}>

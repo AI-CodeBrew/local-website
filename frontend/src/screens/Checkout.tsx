@@ -8,7 +8,7 @@ import { useOrders } from "@/contexts/OrdersContext";
 import { Check, MapPin, Plus, Upload, X, ShieldAlert, CreditCard, Landmark, Tag, Loader2 } from "lucide-react";
 import { BankDetailsCard } from "@/components/BankDetailsCard";
 import { CityCombobox } from "@/components/CityCombobox";
-import { provinceOf } from "@/data/pakistanCities";
+import { PROVINCES, provinceOf } from "@/data/pakistanCities";
 import { toast } from "sonner";
 import { applyPromoCode, type AppliedPromo } from "@/lib/api/promoCodesApi";
 
@@ -104,7 +104,11 @@ export default function CheckoutPage() {
     }
   }, [defaultAddress, selectedAddressId]);
 
-  const province = provinceOf(form.city);
+  // Filled in from the city when we know it; the member can type their own (for a city that
+  // isn't in our list, or to correct it). What they typed applies to the city it was typed for.
+  const [typedProvince, setTypedProvince] = useState({ city: "", value: "" });
+  const provinceTyped = typedProvince.city === form.city;
+  const province = provinceTyped ? typedProvince.value : provinceOf(form.city);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -182,7 +186,9 @@ export default function CheckoutPage() {
         paymentStatus: "pending",
         paymentScreenshot,
         transactionRef,
-        deliveryAddress: `${form.address}${form.landmark ? `, ${form.landmark}` : ""}, ${form.city}`,
+        deliveryAddress: `${form.address}${form.landmark ? `, ${form.landmark}` : ""}, ${form.city}${
+          provinceTyped && province.trim() ? `, ${province.trim()}` : ""
+        }`,
         city: form.city,
         notes: appliedPromo
           ? `${form.notes ? `${form.notes}\n` : ""}Promo code applied: ${appliedPromo.code} (Rs ${discount.toLocaleString()} off).`
@@ -304,8 +310,21 @@ export default function CheckoutPage() {
                       />
                     </div>
                     <div>
-                      <label className="text-sm font-medium block mb-1">Province</label>
-                      <input value={province} readOnly className="w-full h-11 px-3 rounded-lg border border-border bg-muted text-muted-foreground" />
+                      <label htmlFor="checkout-province" className="text-sm font-medium block mb-1">Province</label>
+                      <input
+                        id="checkout-province"
+                        value={province}
+                        onChange={e => setTypedProvince({ city: form.city, value: e.target.value })}
+                        list="checkout-provinces"
+                        placeholder="e.g. Punjab"
+                        autoComplete="address-level1"
+                        className="w-full h-11 px-3 rounded-lg border border-border bg-card focus:border-primary focus:outline-none"
+                      />
+                      <datalist id="checkout-provinces">
+                        {Object.values(PROVINCES).map(p => (
+                          <option key={p} value={p} />
+                        ))}
+                      </datalist>
                     </div>
                   </div>
                   <div>

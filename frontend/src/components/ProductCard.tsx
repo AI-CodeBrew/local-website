@@ -66,7 +66,7 @@ export function ProductCard({ product, deliveryPrice }: Props) {
           />
           {badge && (
             <span
-              className={`absolute top-3 left-3 text-[10px] font-bold px-2 py-0.5 rounded font-heading ${badge.className}`}
+              className={`absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded font-heading sm:top-3 sm:left-3 ${badge.className}`}
             >
               {badge.label}
             </span>
@@ -76,18 +76,19 @@ export function ProductCard({ product, deliveryPrice }: Props) {
               e.preventDefault();
               toggleFavorite(product.id);
             }}
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-card/80 backdrop-blur-sm border border-border flex items-center justify-center text-foreground hover:text-danger transition-colors"
+            aria-label={wishlisted ? "Remove from favourites" : "Add to favourites"}
+            className="absolute top-2 right-2 w-7 h-7 rounded-full bg-card/80 backdrop-blur-sm border border-border flex items-center justify-center text-foreground hover:text-danger transition-colors sm:top-3 sm:right-3 sm:w-8 sm:h-8"
           >
-            <Heart size={16} fill={wishlisted ? "currentColor" : "none"} className={wishlisted ? "text-danger" : ""} />
+            <Heart size={15} fill={wishlisted ? "currentColor" : "none"} className={wishlisted ? "text-danger" : ""} />
           </button>
         </div>
 
-        <div className="p-4 space-y-2">
-          <h3 className="font-heading font-semibold text-base line-clamp-2 hover:text-primary transition-colors">
+        <div className="px-3 pt-3 sm:px-4 sm:pt-4">
+          <h3 className="font-heading font-semibold text-sm leading-snug line-clamp-2 hover:text-primary transition-colors sm:text-base">
             {product.name}
           </h3>
-          <div className="flex items-baseline gap-2">
-            <span className="font-heading font-bold text-lg text-primary">Rs. {product.pricePerPc}</span>
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
+            <span className="font-heading font-bold text-base text-primary sm:text-lg">Rs. {product.pricePerPc}</span>
             <span className="text-xs text-muted-foreground">/ pc</span>
             {deliveryPrice != null && (
               <span className="text-xs text-muted-foreground">
@@ -95,31 +96,31 @@ export function ProductCard({ product, deliveryPrice }: Props) {
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">MOQ: {product.moq} pcs</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">MOQ: {product.moq} pcs</p>
         </div>
       </Link>
 
-      <div className="p-4 pt-0 space-y-3">
+      <div className="p-3 space-y-2 sm:p-4 sm:pt-3">
         {!isSoldOut ? (
           <>
-            <QtyInput value={qty} onChange={setQty} min={minOrderQty(product.moq)} suffix="pcs" className="justify-between" />
-            <div className="flex items-center gap-2">
+            <QtyInput value={qty} onChange={setQty} min={minOrderQty(product.moq)} suffix="pcs" joined />
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <button
                 onClick={handleAdd}
-                className="flex-1 h-10 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-accent-hover transition-colors active:scale-[0.97]"
+                className="flex-1 h-9 whitespace-nowrap rounded-lg bg-primary px-1 text-primary-foreground text-xs font-semibold hover:bg-accent-hover transition-colors active:scale-[0.97] sm:text-sm"
               >
                 Add to cart
               </button>
               <button
                 onClick={handleBuyNow}
-                className="flex-1 h-10 rounded-lg border border-primary text-primary hover:bg-primary/10 text-sm font-semibold transition-colors active:scale-[0.97]"
+                className="flex-1 h-9 whitespace-nowrap rounded-lg border border-primary px-1 text-primary hover:bg-primary/10 text-xs font-semibold transition-colors active:scale-[0.97] sm:text-sm"
               >
                 Buy now
               </button>
             </div>
           </>
         ) : (
-          <button className="w-full h-10 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted transition-colors">
+          <button className="w-full h-9 rounded-lg border border-border text-sm text-muted-foreground hover:bg-muted transition-colors">
             Notify me when back
           </button>
         )}
