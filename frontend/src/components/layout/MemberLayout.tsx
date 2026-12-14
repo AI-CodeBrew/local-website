@@ -1,93 +1,83 @@
-import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LayoutDashboard, Grid3X3, Package, MapPin, Users, User, MessageCircle, Heart, Bell, Layers, Sparkles, Lock, Receipt, Calculator } from "lucide-react";
-import { CartSidebar } from "@/components/CartSidebar";
-import { useAuth } from "@/contexts/AuthContext";
+"use client";
 
-const sidebarLinks = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Catalogue", href: "/catalogue", icon: Grid3X3 },
-  { label: "My Orders", href: "/orders", icon: Package },
-  { label: "Track Order", href: "/track-order", icon: MapPin },
-  { label: "Favourites", href: "/favourites", icon: Heart },
-  { label: "Notifications", href: "/notifications", icon: Bell },
-  { label: "Invoice", href: "/invoice", icon: Receipt, free: true },
-  { label: "Financial Calculator", href: "/financial-calculator", icon: Calculator, free: true },
-  { label: "My AI Listing", href: "/my-ai-listings", icon: Sparkles, locked: true },
-  { label: "Integrations", href: "/integrations", icon: Layers, locked: true },
-  { label: "Community", href: "/community", icon: Users },
-  { label: "My Profile", href: "/profile", icon: User },
-];
+import { useState } from "react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { CartSidebar } from "@/components/CartSidebar";
+import { MemberSidebarNav } from "@/components/layout/MemberSidebarNav";
+import { AnnouncementTicker } from "@/components/AnnouncementTicker";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+/** Remembers, in this browser, whether the member collapsed the desktop sidebar. */
+const COLLAPSED_KEY = "localbaba_member_sidebar_collapsed";
+
+function storedCollapsed(): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function MemberLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const { isSubscribed } = useAuth();
+  // Only rendered in the browser (MemberShell waits for the sign-in check), so the stored choice is read at once.
+  const [collapsed, setCollapsed] = useState(storedCollapsed);
+
+  const toggle = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      // Storage can be blocked (private mode); the sidebar still toggles for this visit.
+    }
+  };
+
+  const toggleButton = (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+      className={cn(
+        "flex w-full shrink-0 items-center gap-3 border-b border-border py-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-primary",
+        collapsed ? "justify-center px-0" : "px-6",
+      )}
+    >
+      {collapsed ? <PanelLeftOpen size={20} aria-hidden /> : <PanelLeftClose size={18} aria-hidden />}
+      {!collapsed && "Collapse"}
+    </button>
+  );
 
   return (
     <div className="min-h-screen flex">
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex flex-col w-[220px] bg-card fixed top-16 bottom-0 z-40">
-        <div className="flex-1 py-6">
-          {sidebarLinks.map(l => {
-            const active =
-              pathname === l.href ||
-              (l.href === "/orders" && pathname?.startsWith("/orders")) ||
-              (l.href === "/track-order" && pathname?.startsWith("/track-order")) ||
-              (l.href === "/catalogue" && pathname?.startsWith("/catalogue")) ||
-              (l.href === "/favourites" && pathname?.startsWith("/favourites")) ||
-              (l.href === "/notifications" && pathname?.startsWith("/notifications")) ||
-              (l.href === "/my-ai-listings" && pathname?.startsWith("/my-ai-listings")) ||
-              (l.href === "/integrations" && pathname?.startsWith("/integrations")) ||
-              (l.href === "/invoice" && pathname?.startsWith("/invoice")) ||
-              (l.href === "/financial-calculator" && pathname?.startsWith("/financial-calculator")) ||
-              (l.href === "/profile" && pathname?.startsWith("/profile")) ||
-              (l.href === "/community" && pathname?.startsWith("/community"));
-
-            const showLock = l.locked && !isSubscribed;
-
-            return (
-              <Link
-                key={l.label}
-                href={l.href}
-                className={`flex items-center justify-between px-6 py-3 text-sm transition-colors ${
-                  active
-                    ? "text-primary border-l-[3px] border-primary bg-muted font-semibold"
-                    : "text-foreground hover:text-primary border-l-[3px] border-transparent"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <l.icon size={18} />
-                  {l.label}
-                </div>
-                {showLock && (
-                  <span title="Subscription ($10) required">
-                    <Lock size={14} className="text-amber-500 shrink-0" />
-                  </span>
-                )}
-                {l.free && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 shrink-0">
-                    Free
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </div>
-        <div className="p-4">
-          <a
-            href="https://wa.me/923001234567"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 h-10 rounded-lg bg-olive text-primary-foreground text-sm font-medium w-full"
-          >
-            <MessageCircle size={16} />
-            WhatsApp Support
-          </a>
-        </div>
+      {/* Desktop sidebar (on mobile the same links open from the navbar's menu button) */}
+      <aside
+        className={cn(
+          "hidden md:flex flex-col bg-card fixed top-16 bottom-0 z-40",
+          collapsed ? "w-16" : "w-[220px]",
+        )}
+      >
+        {/* At the top: the bottom-left corner is where Next's dev badge sits during development. */}
+        {collapsed ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{toggleButton}</TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              Expand sidebar
+            </TooltipContent>
+          </Tooltip>
+        ) : (
+          toggleButton
+        )}
+        <nav aria-label="Member menu" className="flex-1 overflow-y-auto overflow-x-hidden">
+          <MemberSidebarNav collapsed={collapsed} />
+        </nav>
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 min-w-0 md:ml-[220px] pb-20 md:pb-0 pt-16">
+      <main className={cn("flex-1 min-w-0 pt-16", collapsed ? "md:ml-16" : "md:ml-[220px]")}>
+        {/* Admin announcements, one moving line under the navbar (right of the sidebar on desktop) */}
+        <AnnouncementTicker />
         {children}
       </main>
 

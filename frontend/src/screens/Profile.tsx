@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useProfile, type SavedAddress } from "@/contexts/ProfileContext";
 import { createClient } from "@/lib/supabase/client";
 import { fetchMyMembershipApplicationForUser, updateMemberProfile } from "@/lib/supabase/applicationsApi";
-import { cities } from "@/data/mockData";
+import { CityCombobox } from "@/components/CityCombobox";
 
 const emptyAddress = (): Omit<SavedAddress, "id"> => ({
   label: "",
@@ -165,15 +165,12 @@ export default function ProfilePage() {
         </div>
         <div>
           <label className="text-sm font-medium block mb-1">City</label>
-          <select
+          <CityCombobox
             value={profileForm.city}
-            onChange={e => setProfileForm({ ...profileForm, city: e.target.value })}
+            onChange={city => setProfileForm(f => ({ ...f, city }))}
             required
             className="w-full h-11 px-3 rounded-lg border border-border bg-card focus:border-primary focus:outline-none"
-          >
-            <option value="">Select city</option>
-            {cities.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          />
         </div>
         <div>
           <label className="text-sm font-medium block mb-1">Business name</label>
@@ -234,11 +231,13 @@ export default function ProfilePage() {
               </div>
               <div>
                 <label className="text-xs font-medium">City</label>
-                <select value={addressForm.city} onChange={e => setAddressForm({ ...addressForm, city: e.target.value })}
-                  className="w-full h-10 px-3 rounded-lg border border-border bg-card text-sm mt-1">
-                  <option value="">Select</option>
-                  {cities.map(c => <option key={c}>{c}</option>)}
-                </select>
+                <div className="mt-1">
+                  <CityCombobox
+                    value={addressForm.city}
+                    onChange={city => setAddressForm(f => ({ ...f, city }))}
+                    className="w-full h-10 px-3 rounded-lg border border-border bg-card text-sm focus:border-primary focus:outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label className="text-xs font-medium">Landmark</label>

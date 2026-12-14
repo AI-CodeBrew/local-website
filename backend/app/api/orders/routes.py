@@ -5,6 +5,7 @@ from flask import Blueprint, g, jsonify, request
 
 from ...core.auth import is_admin, require_auth
 from ...core.notifications import create_notification
+from ...core.order_rules import validate_order_items
 from ...core.supabase_client import get_admin_client
 
 orders_bp = Blueprint("orders", __name__)
@@ -81,13 +82,19 @@ def get_order(order_id: str):
 @require_auth
 def create_order():
     body = request.get_json(silent=True) or {}
+    items = body.get("items") or []
+
+    db = get_admin_client()
+    error = validate_order_items(db, items)
+    if error:
+        return jsonify(success=False, error=error), 400
 
     order_id = f"LB-{random.randint(1000, 9999)}"
     record = {
         "id": order_id,
         "member_id": g.user["id"],
         "customer_name": body.get("customerName"),
-        "items": body.get("items") or [],
+        "items": items,
         "total": body.get("total") or 0,
         "delivery_charges": body.get("deliveryCharges", 250),
         "discount": body.get("discount", 0),
@@ -102,7 +109,6 @@ def create_order():
         "timeline": _default_timeline(),
     }
 
-    db = get_admin_client()
     res = db.table("member_orders").insert(record).execute()
     if not res.data:
         return jsonify(success=False, error="Could not create order."), 500

@@ -1,12 +1,15 @@
 import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Heart, Truck, MessageCircle, Shield, ChevronDown, ChevronUp, Sparkles, Lock } from "lucide-react";
 import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductMedia } from "@/components/ProductMedia";
+import { QtyInput, MAX_ORDER_QTY, minOrderQty } from "@/components/QtyInput";
+import { MagnifierImage, ImageLightbox } from "@/components/ProductImageZoom";
+import { isLikelyVideoUrl } from "@/lib/mediaUrl";
 import { CartSidebar } from "@/components/CartSidebar";
 import { SellerAiModal } from "@/components/SellerAiModal";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
@@ -18,11 +21,12 @@ export default function ProductDetailPage() {
   const slug = typeof params?.slug === "string" ? params.slug : undefined;
   const { merged, isLoading } = useMergedCatalog();
   const product = useMemo(() => merged.find(p => p.slug === slug), [merged, slug]);
-  const { addItem } = useCart();
+  const { items, addItem, updateQty, closeCart } = useCart();
+  const router = useRouter();
   const { isFavorite, toggleFavorite } = useFavorites();
   const wishlisted = isFavorite(product?.id ?? "");
-  const { member } = useAuth();
-  const [qty, setQty] = useState(30);
+  const { member, isSubscribed } = useAuth();
+  const [qty, setQty] = useState(minOrderQty());
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [mainImage, setMainImage] = useState(0);
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
@@ -30,10 +34,15 @@ export default function ProductDetailPage() {
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [subModalOpen, setSubModalOpen] = useState(false);
   const [subStatus, setSubStatus] = useState<"pending" | "active" | "rejected" | "expired" | "none">("none");
+  const [zoomOpen, setZoomOpen] = useState(false);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [zoomKey, setZoomKey] = useState(0);
 
   useEffect(() => {
     if (!product) return;
-    setQty(product.moq);
+    // A quantity chosen on the public product page arrives as ?qty= (see lib/catalog orderHref).
+    const fromLink = Number(new URLSearchParams(window.location.search).get("qty"));
+    setQty(Math.max(minOrderQty(product.moq), Number.isInteger(fromLink) ? Math.min(fromLink, MAX_ORDER_QTY) : 0));
     setSelectedVariants({});
     setMainImage(0);
   }, [product?.id, product?.slug]);
@@ -50,13 +59,39 @@ export default function ProductDetailPage() {
   const savings = Math.round((product.marketRate - product.pricePerPc));
   const savingsPercent = Math.round((savings / product.marketRate) * 100);
   const related = merged.filter(p => p.category === product.category && p.id !== product.id).slice(0, 4);
-  const waText = encodeURIComponent(`Hi, I'd like to order ${product.name}, qty ${qty} pcs`);
+
+  // Full-screen zoom viewer: photos only (videos keep their own player).
+  const mainSrc = product.images[mainImage];
+  const mainIsVideo = !!mainSrc && isLikelyVideoUrl(mainSrc);
+  const zoomImages = product.images.filter(u => !isLikelyVideoUrl(u));
+  const openZoom = () => {
+    setZoomIndex(Math.max(0, zoomImages.indexOf(mainSrc)));
+    setZoomKey(k => k + 1); // fresh viewer each time, so it opens un-zoomed
+    setZoomOpen(true);
+  };
+  const handleZoomIndexChange = (i: number) => {
+    setZoomIndex(i);
+    const pageIndex = product.images.indexOf(zoomImages[i]);
+    if (pageIndex >= 0) setMainImage(pageIndex); // page shows the last photo viewed
+  };
 
   const handleAdd = () => {
     addItem({
       productId: product.id, name: product.name, pricePerPc: product.pricePerPc,
       qty, image: product.images[0], moq: product.moq,
     });
+  };
+
+  // Same as the product card's Buy now: put exactly the chosen quantity in the
+  // cart (set, not added to, if it's already there) and go straight to checkout.
+  const handleBuyNow = () => {
+    if (items.some(i => i.productId === product.id)) {
+      updateQty(product.id, qty);
+    } else {
+      handleAdd();
+    }
+    closeCart();
+    router.push("/checkout");
   };
 
   const handleAiClick = async () => {
@@ -89,7 +124,7 @@ export default function ProductDetailPage() {
   ];
 
   return (
-    <div className="p-4 md:p-8 animate-fade-in-up">
+    <div className="p-4 pb-24 md:p-8 animate-fade-in-up">
       <p className="text-xs text-muted-foreground mb-4">
         <Link href="/dashboard" className="hover:text-primary">Home</Link> › <Link href="/catalogue" className="hover:text-primary">Catalogue</Link> › {product.category} › {product.name}
       </p>
@@ -98,13 +133,17 @@ export default function ProductDetailPage() {
         {/* Images */}
         <div>
           <div className={`relative aspect-square bg-muted rounded-card overflow-hidden ${isSoldOut ? "grayscale" : ""}`}>
-            <ProductMedia
-              src={product.images[mainImage]}
-              alt={product.name}
-              videoControls
-              className="w-full h-full object-cover"
-            />
-            {badge && <span className={`absolute top-3 left-3 px-3 py-1 rounded-pill text-xs font-bold text-primary-foreground ${badge.cls}`}>{badge.label}</span>}
+            {mainSrc && !mainIsVideo ? (
+              <MagnifierImage src={mainSrc} alt={product.name} onOpen={openZoom} />
+            ) : (
+              <ProductMedia
+                src={mainSrc}
+                alt={product.name}
+                videoControls
+                className="w-full h-full object-cover"
+              />
+            )}
+            {badge && <span className={`pointer-events-none absolute top-3 left-3 px-3 py-1 rounded-pill text-xs font-bold text-primary-foreground ${badge.cls}`}>{badge.label}</span>}
           </div>
           <div className="flex gap-2 mt-3">
             {product.images.slice(0, 4).map((img, i) => (
@@ -166,11 +205,7 @@ export default function ProductDetailPage() {
                   <span className="inline-flex items-center px-2 py-0.5 rounded-pill bg-success/10 text-success text-xs font-medium whitespace-nowrap">
                     You save Rs {savings} / pc ({savingsPercent}%)
                   </span>
-                  <div className="flex items-center gap-2">
-                    <button onClick={() => setQty(qty > 30 ? qty - 1 : Math.max(product.moq, qty - 10))} className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-sm hover:bg-muted">−</button>
-                    <span className="font-mono text-sm w-6 text-center">{qty}</span>
-                    <button onClick={() => setQty(qty < 30 ? Math.min(30, qty + 10) : qty + 1)} className="w-8 h-8 rounded-lg border border-border flex items-center justify-center text-sm hover:bg-muted">+</button>
-                  </div>
+                  <QtyInput value={qty} onChange={setQty} min={minOrderQty(product.moq)} />
                 </div>
               )}
             </div>
@@ -201,25 +236,26 @@ export default function ProductDetailPage() {
           {/* Qty + CTA */}
           {!isSoldOut ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2">
-                <button onClick={handleAdd} className="flex-1 h-[52px] rounded-lg bg-primary text-primary-foreground font-heading font-semibold text-lg hover:bg-accent-hover transition-all active:scale-[0.97]">
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={handleAdd} className="h-[52px] rounded-lg bg-primary text-primary-foreground font-heading font-semibold text-base md:text-lg hover:bg-accent-hover transition-all active:scale-[0.97]">
                   Add to cart
                 </button>
-                <button
-                  onClick={handleAiClick}
-                  className="h-[52px] px-4 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-all active:scale-[0.97] inline-flex items-center gap-1.5 shrink-0"
-                  title="Generate AI Product Listing"
-                >
-                  <Sparkles size={18} />
-                  <Lock size={12} className="text-amber-500" />
+                <button onClick={handleBuyNow} className="h-[52px] rounded-lg border-2 border-primary text-primary font-heading font-semibold text-base md:text-lg hover:bg-primary/10 transition-all active:scale-[0.97]">
+                  Buy now
                 </button>
               </div>
+              <button
+                onClick={handleAiClick}
+                className="w-full h-11 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-sm font-semibold transition-all active:scale-[0.97] inline-flex items-center justify-center gap-2"
+                title="Generate AI Product Listing"
+              >
+                <Sparkles size={16} />
+                AI Listing
+                {!isSubscribed && <Lock size={13} className="text-amber-500" />}
+              </button>
               <button onClick={() => toggleFavorite(product.id)} className="w-full h-11 rounded-lg border border-border flex items-center justify-center gap-2 text-sm hover:bg-muted transition-colors">
                 <Heart size={16} className={wishlisted ? "fill-primary text-primary" : ""} /> {wishlisted ? "Saved to favourites" : "Save to favourites"}
               </button>
-              <a href={`https://wa.me/923001234567?text=${waText}`} target="_blank" rel="noopener noreferrer" className="block text-center text-sm text-muted-foreground hover:text-primary">
-                Prefer to order on WhatsApp? →
-              </a>
             </div>
           ) : (
             <button className="w-full h-[52px] rounded-lg border border-border text-muted-foreground font-medium">Notify me when back</button>
@@ -285,7 +321,7 @@ export default function ProductDetailPage() {
 
       {/* Sticky mobile bar */}
       {!isSoldOut && (
-        <div className="md:hidden fixed bottom-14 left-0 right-0 bg-card border-t border-border p-3 flex items-center justify-between z-40">
+        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-border p-3 pr-24 flex items-center justify-between z-40">
           <div className="text-sm">
             <span className="font-heading font-bold text-primary">Rs {product.pricePerPc}/pc</span>
             <span className="text-muted-foreground"> · {product.moq} pcs min</span>
@@ -294,6 +330,18 @@ export default function ProductDetailPage() {
             Add to cart
           </button>
         </div>
+      )}
+
+      {zoomImages.length > 0 && (
+        <ImageLightbox
+          key={zoomKey}
+          images={zoomImages}
+          index={zoomIndex}
+          open={zoomOpen}
+          alt={product.name}
+          onIndexChange={handleZoomIndexChange}
+          onClose={() => setZoomOpen(false)}
+        />
       )}
 
       <CartSidebar />

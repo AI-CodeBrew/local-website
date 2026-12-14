@@ -5,17 +5,22 @@ import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   ArrowUpRight,
+  CheckCircle2,
+  LayoutGrid,
   Zap,
   Truck,
   ShieldCheck,
-  Search,
   Package,
   Sparkles,
   Globe2,
 } from "lucide-react";
 
 import { fetchLandingProducts } from "@/lib/supabase/productsApi";
+import { HeroSearch } from "@/components/HeroSearch";
+import { PortalTour } from "@/components/PortalTour";
+import { catalogHref } from "@/lib/catalog";
 import { ProductMedia } from "@/components/ProductMedia";
 import { SiteFooter } from "@/components/layout/LegalPageShell";
 import type { Product } from "@/data/mockData";
@@ -31,15 +36,16 @@ const marquee = [
   "NO BROADCAST GROUPS",
 ];
 
+// `category`: the catalogue category the tile opens ("" = the whole catalogue).
 const categories = [
-  { name: "Electronics", count: 214 },
-  { name: "Beauty & Skin", count: 187 },
-  { name: "Home & Kitchen", count: 156 },
-  { name: "Fashion & Bags", count: 142 },
-  { name: "Footwear", count: 98 },
-  { name: "Kids & Toys", count: 74 },
-  { name: "Fitness", count: 61 },
-  { name: "Content Creator", count: 43 },
+  { name: "Electronics", count: 214, category: "Electronics" },
+  { name: "Beauty & Skin", count: 187, category: "Beauty" },
+  { name: "Home & Kitchen", count: 156, category: "Home" },
+  { name: "Fashion & Bags", count: 142, category: "Fashion" },
+  { name: "Footwear", count: 98, category: "" },
+  { name: "Kids & Toys", count: 74, category: "Kids" },
+  { name: "Fitness", count: 61, category: "" },
+  { name: "Content Creator", count: 43, category: "" },
 ];
 
 export default function LandingPage() {
@@ -52,8 +58,8 @@ export default function LandingPage() {
   return (
     <main className="theme-landing min-h-screen bg-background text-foreground font-body overflow-x-hidden pt-16">
       <Nav />
-      <Hero products={products} />
       <Marquee />
+      <Hero />
       <TrendingDrop products={products} isLoading={isLoading} />
       <Categories />
       <Sourcing />
@@ -69,17 +75,16 @@ export default function LandingPage() {
 function Nav() {
   return (
     <header className="fixed top-0 left-0 right-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center bg-primary font-mono text-sm font-bold text-primary-foreground">
-            LB
-          </span>
-          <span className="font-heading text-lg font-bold tracking-tight">THE LOCAL BABA</span>
+      {/* Exactly 64px tall, to match the page's top padding, so the ticker sits right under it. */}
+      <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6">
+        <Link href="/" className="flex min-w-0 items-center gap-2">
+          <Image src="/logo-mark.png" alt="" width={32} height={32} loading="eager" className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+          <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
         </Link>
         <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
-          <a href="#catalog" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
+          <Link href="/catalog" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             Catalog
-          </a>
+          </Link>
           <a href="#sourcing" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             Sourcing
           </a>
@@ -93,7 +98,7 @@ function Nav() {
             Blogs
           </Link>
         </nav>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/login"
             className="hidden font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground sm:inline"
@@ -102,10 +107,10 @@ function Nav() {
           </Link>
           <Link
             href="/apply"
-            className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-widest text-white shadow-sm shadow-slate-950/20 transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg hover:from-slate-900 hover:via-slate-700 hover:to-slate-600"
+            className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 whitespace-nowrap px-3.5 py-2.5 sm:px-4 font-mono text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-white shadow-sm shadow-slate-950/20 transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg hover:from-slate-900 hover:via-slate-700 hover:to-slate-600"
           >
             Register free
-            <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
       </div>
@@ -113,106 +118,108 @@ function Nav() {
   );
 }
 
-function Hero({ products }: { products: Product[] }) {
-  const previewItems = products.slice(0, 4);
+const HERO_POINTS = ["From 30 pieces", "Dispatch in 48 hours", "Direct importer rates"];
 
+function Hero() {
   return (
-    <section className="relative border-b border-border/60">
-      <div className="pointer-events-none absolute inset-0">
+    <section className="relative isolate overflow-hidden bg-neutral-950 text-white">
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
         <Image
           src="/hero.jpg"
           alt=""
           fill
-          priority
+          loading="eager"
           fetchPriority="high"
           sizes="100vw"
-          className="object-cover opacity-52"
+          className="object-cover opacity-70"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-background/95 via-background/75 to-background/25" />
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
-        <div className="absolute -top-32 right-0 h-[560px] w-[560px] rounded-full bg-primary/15 blur-3xl" />
+        {/* Darkest behind the headline (left) and the search panel (bottom), so white text reads on the photo. */}
+        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/80 to-neutral-950/25" />
+        <div className="absolute inset-0 bg-gradient-to-b from-neutral-950/50 via-transparent to-neutral-950" />
+        <div className="absolute -left-48 -top-40 h-[560px] w-[560px] rounded-full bg-primary/25 blur-[140px]" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.045)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:linear-gradient(to_bottom,black,transparent_65%)]" />
       </div>
-      <div className="relative mx-auto grid max-w-[1400px] gap-10 px-6 pt-12 pb-10 lg:grid-cols-12 lg:pt-16 lg:pb-14">
-        <div className="lg:col-span-8">
-          <div className="mb-6 inline-flex items-center gap-2 border border-primary/40 bg-primary/10 px-3 py-1.5 font-mono text-[11px] uppercase tracking-widest text-primary">
-            <span className="h-1.5 w-1.5 animate-pulse bg-primary" />
-            B2B sourcing · Direct from importers
-          </div>
-          <h1 className="font-heading text-4xl font-bold leading-[1.05] tracking-tight md:text-5xl lg:text-6xl">
-            Wholesale,
-            <br />
-            <span className="text-primary">the way</span>
-            <br />
-            it should be.
-          </h1>
-          <p className="mt-8 max-w-xl text-lg text-muted-foreground md:text-xl">
-            The reseller&apos;s sourcing engine. Trending e-commerce products from China, unpacked
-            into B2B lots you can actually order — from just 30 pieces, delivered in 48 hours.
-          </p>
-          <div className="mt-10 flex flex-col gap-3 sm:flex-row">
+
+      <div className="mx-auto max-w-[1400px] px-6 pb-12 pt-10 lg:pb-14 lg:pt-12">
+        <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-10">
+          <div className="lg:col-span-7">
             <Link
-              href="/apply"
-              className="group inline-flex items-center justify-center gap-2 bg-primary px-6 py-4 font-mono text-sm font-bold uppercase tracking-widest text-primary-foreground transition hover:bg-accent-hover"
+              href={catalogHref({ collection: "new" })}
+              className="group inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.06] py-1 pl-1 pr-3.5 text-[13px] text-white/80 backdrop-blur transition hover:border-white/30 hover:bg-white/10 hover:text-white"
             >
-              Register free — 60s
-              <ArrowUpRight className="h-4 w-4 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <span className="rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">
+                New
+              </span>
+              Fresh drop every Thursday
+              <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden />
             </Link>
-            <a
-              href="#catalog"
-              className="inline-flex items-center justify-center gap-2 border border-border px-6 py-4 font-mono text-sm font-bold uppercase tracking-widest text-foreground transition hover:border-primary hover:text-primary"
-            >
-              Browse catalog
-            </a>
+
+            <h1 className="mt-6 font-heading text-[40px] font-bold leading-[1.04] tracking-tight text-white sm:text-5xl xl:text-[64px]">
+              Wholesale,{" "}
+              <span className="relative inline-block whitespace-nowrap text-primary">
+                the way
+                <svg
+                  aria-hidden
+                  viewBox="0 0 300 20"
+                  preserveAspectRatio="none"
+                  className="absolute -bottom-1.5 left-0 h-2.5 w-full text-primary/70 sm:-bottom-2 sm:h-3"
+                >
+                  <path d="M3 15C70 6 165 3 297 9" stroke="currentColor" strokeWidth="5" strokeLinecap="round" fill="none" />
+                </svg>
+              </span>
+              <br />
+              it should be.
+            </h1>
+
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-white/70 md:text-lg">
+              The reseller&apos;s sourcing engine. Trending e-commerce products from China, unpacked into B2B
+              lots you can actually order — from just 30 pieces, delivered in 48 hours.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                href="/apply"
+                className="group inline-flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-primary pl-7 pr-6 font-heading text-[15px] font-bold text-primary-foreground shadow-lg shadow-primary/30 transition hover:bg-accent-hover hover:shadow-primary/40"
+              >
+                Register free
+                <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-[11px] font-semibold">60 sec</span>
+                <ArrowUpRight className="h-4 w-4 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+              </Link>
+              <Link
+                href="/catalog"
+                className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-7 font-heading text-[15px] font-bold text-white backdrop-blur transition hover:border-white/40 hover:bg-white/10"
+              >
+                <LayoutGrid className="h-4 w-4" aria-hidden />
+                Browse catalog
+              </Link>
+            </div>
+
+            <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/70">
+              {HERO_POINTS.map(point => (
+                <li key={point} className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden />
+                  {point}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="mt-8 grid max-w-2xl grid-cols-3 gap-6 border-t border-border/60 pt-5">
-            <Stat kpi="500+" label="Verified resellers" />
-            <Stat kpi="1,200" label="Live SKUs" />
-            <Stat kpi="22%" label="Avg. savings" />
+
+          <div className="hidden lg:col-span-5 lg:block">
+            <PortalTour />
           </div>
         </div>
-        <aside className="lg:col-span-4">
-          <div className="border border-border/80 bg-secondary/60 p-6 backdrop-blur">
-            <div className="mb-4 flex items-center justify-between font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-              <span>Live sourcing</span>
-              <span className="text-primary">● online</span>
-            </div>
-            <div className="mb-4 flex items-center gap-2 border border-border bg-background px-3 py-3">
-              <Search className="h-4 w-4 text-muted-foreground" />
-              <input
-                placeholder="Search a product, category or SKU"
-                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-            <ul className="space-y-3 font-mono text-xs">
-              {previewItems.length === 0
-                ? Array.from({ length: 4 }).map((_, i) => (
-                    <li
-                      key={i}
-                      className="flex items-center justify-between border-b border-border/50 pb-3"
-                    >
-                      <span className="inline-block h-3 w-40 animate-pulse bg-muted" />
-                      <span className="inline-block h-3 w-12 animate-pulse bg-muted" />
-                    </li>
-                  ))
-                : previewItems.map(p => (
-                    <li
-                      key={p.id}
-                      className="flex items-center justify-between border-b border-border/50 pb-3"
-                    >
-                      <span>
-                        <span className="text-muted-foreground">{p.sku}</span>
-                        <span className="mx-2 text-border">/</span>
-                        <span className="text-foreground">{p.name}</span>
-                      </span>
-                      <span className="text-primary">Rs {p.pricePerPc.toLocaleString()}</span>
-                    </li>
-                  ))}
-            </ul>
-            <p className="mt-5 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-              Next drop → Thursday · 09:00 PKT
-            </p>
-          </div>
-        </aside>
+
+        <div className="mt-10 lg:mt-12">
+          <HeroSearch
+            aside={
+              <div className="grid grid-cols-3 gap-4 border-t border-white/10 pt-5 lg:flex lg:gap-0 lg:divide-x lg:divide-white/15 lg:border-t-0 lg:pt-0 lg:[&>*:first-child]:pl-0 lg:[&>*:last-child]:pr-0 lg:[&>*]:px-8">
+                <Stat kpi="500+" label="Verified resellers" />
+                <Stat kpi="1,200" label="Live SKUs" />
+                <Stat kpi="22%" label="Avg. savings" />
+              </div>
+            }
+          />
+        </div>
       </div>
     </section>
   );
@@ -251,12 +258,12 @@ function Stat({ kpi, label }: { kpi: string; label: string }) {
     numeric >= 1000 ? current.toLocaleString() : String(current);
   return (
     <div>
-      <div className="font-heading text-3xl font-bold text-foreground md:text-4xl tabular-nums">
+      <div className="font-heading text-2xl font-bold tabular-nums text-white sm:text-3xl md:text-4xl">
         {prefix}
         {formatted}
-        {suffix}
+        <span className="text-primary">{suffix}</span>
       </div>
-      <div className="mt-1 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+      <div className="mt-1 font-mono text-[10px] font-semibold uppercase tracking-widest text-white/55 sm:text-[11px]">
         {label}
       </div>
     </div>
@@ -294,7 +301,7 @@ function TrendingDrop({ products, isLoading }: { products: Product[]; isLoading:
             </h2>
           </div>
           <Link
-            href="/apply"
+            href="/catalog"
             className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-mono text-xs uppercase tracking-widest font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition duration-200 hover:bg-accent-hover hover:-translate-y-[0.35px] hover:shadow-md"
           >
             View full catalog
@@ -377,7 +384,12 @@ function LandingDropCard({ product }: { product: Product }) {
           <span>{product.category}</span>
           {margin > 0 && <span className="text-primary">+{margin}% margin</span>}
         </div>
-        <h3 className="font-heading text-xl font-bold">{product.name}</h3>
+        <h3 className="font-heading text-xl font-bold">
+          {/* Stretched over the card: the whole card opens the product. */}
+          <Link href={`/catalog/${product.slug}`} className="after:absolute after:inset-0 group-hover:text-primary">
+            {product.name}
+          </Link>
+        </h3>
         <div className="mt-4 flex items-end justify-between border-t border-border/60 pt-4">
           <div>
             <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -417,9 +429,9 @@ function Categories() {
         </div>
         <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
           {categories.map(c => (
-            <a
+            <Link
               key={c.name}
-              href="#catalog"
+              href={catalogHref({ category: c.category })}
               className="group flex items-center justify-between bg-[hsl(24_100%_98%)] p-6 transition hover:bg-primary hover:text-primary-foreground"
             >
               <div>
@@ -429,7 +441,7 @@ function Categories() {
                 </div>
               </div>
               <ArrowUpRight className="h-5 w-5 opacity-40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-            </a>
+            </Link>
           ))}
         </div>
       </div>

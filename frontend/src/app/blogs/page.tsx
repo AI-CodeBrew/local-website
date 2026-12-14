@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowUpRight, X, Clock, Tag, ChevronRight } from "lucide-react";
 import { SiteFooter } from "@/components/layout/LegalPageShell";
 
@@ -415,21 +416,19 @@ export default function BlogsPage() {
         className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-md"
         style={{ borderBottom: "0.5px solid rgb(249 115 22)" }}
       >
-        <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center bg-primary font-mono text-sm font-bold text-primary-foreground">
-              LB
-            </span>
-            <span className="font-heading text-lg font-bold tracking-tight">THE LOCAL BABA</span>
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6 py-4">
+          <Link href="/" className="flex min-w-0 items-center gap-2">
+            <Image src="/logo-mark.png" alt="" width={32} height={32} loading="eager" className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
+            <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
           </Link>
           <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
-            <Link href="/#catalog" className="transition duration-200 hover:text-primary/80">Catalog</Link>
+            <Link href="/catalog" className="transition duration-200 hover:text-primary/80">Catalog</Link>
             <Link href="/#sourcing" className="transition duration-200 hover:text-primary/80">Sourcing</Link>
             <Link href="/#how" className="transition duration-200 hover:text-primary/80">How it works</Link>
             <Link href="/#savings" className="transition duration-200 hover:text-primary/80">Pricing</Link>
             <Link href="/blogs" className="transition duration-200 text-foreground font-bold border-b border-primary pb-0.5">Blogs</Link>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link
               href="/login"
               className="hidden font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground sm:inline"
@@ -438,10 +437,10 @@ export default function BlogsPage() {
             </Link>
             <Link
               href="/apply"
-              className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-4 py-2.5 font-mono text-xs font-semibold uppercase tracking-widest text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg"
+              className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 whitespace-nowrap px-3.5 py-2.5 sm:px-4 font-mono text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg"
             >
               Register free
-              <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>
         </div>

@@ -9,11 +9,17 @@ import { fetchChinaDeliveryPrices, deliveryPriceForCategory } from "@/lib/supaba
 
 type CatalogTab = "standard" | "china";
 
+function urlParam(name: string): string {
+  if (typeof window === "undefined") return "";
+  return new URLSearchParams(window.location.search).get(name)?.trim() ?? "";
+}
+
 export default function CataloguePage() {
   const { merged: products } = useMergedCatalog();
   const [catalogTab, setCatalogTab] = useState<CatalogTab>("standard");
-  const [activeCategory, setActiveCategory] = useState("All");
-  const [search, setSearch] = useState("");
+  // A search from the home page arrives as ?q=…&category=…
+  const [activeCategory, setActiveCategory] = useState(() => urlParam("category") || "All");
+  const [search, setSearch] = useState(() => urlParam("q"));
   const [showFilters, setShowFilters] = useState(false);
   const [stockFilter, setStockFilter] = useState("all");
   const [sortBy, setSortBy] = useState("newest");

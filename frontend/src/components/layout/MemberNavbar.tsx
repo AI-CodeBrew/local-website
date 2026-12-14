@@ -1,27 +1,13 @@
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Home, Grid3X3, Package, Users, User, Menu, X, ShoppingCart, Heart, Bell } from "lucide-react";
+import Image from "next/image";
+import { Menu, ShoppingCart, Heart, Bell, LogOut } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/contexts/CartContext";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { useNotifications } from "@/contexts/NotificationsContext";
-
-const navLinks = [
-  { label: "Catalogue", href: "/catalogue" },
-  { label: "My Orders", href: "/orders" },
-  { label: "Track", href: "/orders" },
-  { label: "Community", href: "/community" },
-];
-
-const mobileTabLinks = [
-  { label: "Home", href: "/dashboard", icon: Home },
-  { label: "Catalogue", href: "/catalogue", icon: Grid3X3 },
-  { label: "Orders", href: "/orders", icon: Package },
-  { label: "Favourites", href: "/favourites", icon: Heart },
-  { label: "Community", href: "/community", icon: Users },
-  { label: "Account", href: "/profile", icon: User },
-];
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { MemberSidebarNav } from "@/components/layout/MemberSidebarNav";
 
 export function MemberNavbar() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -30,26 +16,28 @@ export function MemberNavbar() {
   const { openCart, itemCount } = useCart();
   const { favoriteIds } = useFavorites();
   const { unreadCount } = useNotifications();
-  const pathname = usePathname();
   const initials = member?.name?.split(" ").map(w => w[0]).join("").slice(0, 2) || "MB";
 
   return (
     <>
       <nav className="fixed top-0 left-0 right-0 z-50 bg-background border-b border-border">
-        <div className="container flex items-center justify-between h-16">
-          <Link href="/dashboard" className="font-heading font-bold text-xl text-foreground">
-            The Local Baba<span className="text-primary">.</span>
-          </Link>
-
-          <div className="hidden md:flex items-center gap-6">
-            {navLinks.map(l => (
-              <Link key={l.href + l.label} href={l.href} className="text-sm text-foreground hover:text-primary transition-colors font-body">
-                {l.label}
-              </Link>
-            ))}
+        <div className="container flex items-center justify-between gap-2 h-16">
+          <div className="flex items-center gap-1 min-w-0">
+            <button onClick={() => setMenuOpen(true)} className="md:hidden text-foreground p-2 -ml-2" aria-label="Open menu">
+              <Menu size={22} />
+            </button>
+            <Link
+              href="/dashboard"
+              className="flex min-w-0 items-center gap-1.5 sm:gap-2 font-heading font-bold text-base sm:text-lg md:text-xl text-foreground whitespace-nowrap"
+            >
+              <Image src="/logo-mark.png" alt="" width={32} height={32} loading="eager" className="h-6 w-6 shrink-0 sm:h-7 sm:w-7 md:h-8 md:w-8" />
+              <span className="min-w-0 truncate">
+                The Local Baba<span className="text-primary">.</span>
+              </span>
+            </Link>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-0.5 sm:gap-1 md:gap-3 shrink-0">
             <Link href="/notifications" className="relative text-foreground p-2" aria-label="Notifications">
               <Bell size={20} />
               {unreadCount > 0 && (
@@ -101,53 +89,43 @@ export function MemberNavbar() {
                 </div>
               )}
             </div>
-            <Link
-              href="/profile"
-              className="md:hidden flex items-center gap-2 min-w-0 max-w-[120px]"
-              aria-label="Profile"
-            >
-              <span className="text-xs text-foreground font-medium truncate">
-                {member?.name?.split(" ")[0] || "Member"}
-              </span>
-              <span className="w-8 h-8 rounded-full bg-olive text-foreground text-[10px] font-bold flex items-center justify-center shrink-0">
-                {initials}
-              </span>
-            </Link>
-            <button onClick={() => setMenuOpen(!menuOpen)} className="md:hidden text-foreground p-2" aria-label="Menu">
-              {menuOpen ? <X size={24} /> : <Menu size={24} />}
-            </button>
           </div>
         </div>
-        {menuOpen && (
-          <div className="md:hidden border-t border-border animate-fade-in-up">
-            <div className="container py-3 space-y-2">
-              {navLinks.map(l => (
-                <Link key={l.href + l.label} href={l.href} onClick={() => setMenuOpen(false)} className="block py-2 text-foreground text-sm">{l.label}</Link>
-              ))}
-              <button onClick={() => { void logout(); setMenuOpen(false); }} className="block py-2 text-danger text-sm">Logout</button>
-            </div>
-          </div>
-        )}
       </nav>
 
-      {/* Mobile bottom tab bar */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-card border-t border-border safe-area-bottom">
-        <div className="flex justify-around items-center h-14">
-          {mobileTabLinks.map(l => {
-            const active =
-              pathname === l.href ||
-              (l.href === "/orders" && (pathname?.startsWith("/orders") ?? false)) ||
-              (l.href === "/profile" && (pathname?.startsWith("/profile") ?? false)) ||
-              (l.href === "/community" && (pathname?.startsWith("/community") ?? false));
-            return (
-              <Link key={l.label} href={l.href} className={`flex flex-col items-center gap-0.5 text-[10px] py-1 ${active ? "text-primary" : "text-muted-foreground"}`}>
-                <l.icon size={20} />
-                {l.label}
-              </Link>
-            );
-          })}
-        </div>
-      </div>
+      {/* Mobile slide-out menu: the same sidebar the website shows on desktop */}
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent
+          side="left"
+          aria-describedby={undefined}
+          className="w-[280px] max-w-[85vw] p-0 flex flex-col gap-0 bg-card"
+        >
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <Link
+            href="/profile"
+            onClick={() => setMenuOpen(false)}
+            className="flex items-center gap-3 px-6 pt-6 pb-4 pr-12 border-b border-border"
+          >
+            <span className="w-10 h-10 rounded-full bg-olive text-foreground text-sm font-bold flex items-center justify-center shrink-0">
+              {initials}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-foreground truncate">{member?.name || "Member"}</span>
+              {member?.city && <span className="block text-xs text-muted-foreground truncate">{member.city}</span>}
+            </span>
+          </Link>
+          <div className="flex-1 overflow-y-auto flex flex-col">
+            <MemberSidebarNav onNavigate={() => setMenuOpen(false)} />
+          </div>
+          <button
+            onClick={() => { void logout(); setMenuOpen(false); }}
+            className="flex items-center gap-3 px-6 py-4 border-t border-border text-sm text-danger"
+          >
+            <LogOut size={18} />
+            Logout
+          </button>
+        </SheetContent>
+      </Sheet>
     </>
   );
 }

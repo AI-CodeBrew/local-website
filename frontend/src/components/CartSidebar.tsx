@@ -2,11 +2,12 @@ import { X } from "lucide-react";
 import Link from "next/link";
 
 import { ProductMedia } from "@/components/ProductMedia";
+import { QtyInput, minOrderQty } from "@/components/QtyInput";
 import { useCart } from "@/contexts/CartContext";
 
 export function CartSidebar() {
   const { items, isOpen, closeCart, removeItem, updateQty, total } = useCart();
-  const hasMoqIssue = items.some(i => i.qty < i.moq);
+  const hasMoqIssue = items.some(i => i.qty < minOrderQty(i.moq));
 
   if (!isOpen) return null;
 
@@ -25,11 +26,14 @@ export function CartSidebar() {
               <ProductMedia src={item.image} alt={item.name} className="w-16 h-16 rounded-lg object-cover" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{item.name}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <button onClick={() => updateQty(item.productId, item.qty > 30 ? item.qty - 1 : Math.max(item.moq, item.qty - 10))} className="w-6 h-6 rounded border border-border flex items-center justify-center text-xs">−</button>
-                  <span className="font-mono text-xs">{item.qty}</span>
-                  <button onClick={() => updateQty(item.productId, item.qty < 30 ? Math.min(30, item.qty + 10) : item.qty + 1)} className="w-6 h-6 rounded border border-border flex items-center justify-center text-xs">+</button>
-                </div>
+                <QtyInput
+                  value={item.qty}
+                  onChange={q => updateQty(item.productId, q)}
+                  min={minOrderQty(item.moq)}
+                  size="sm"
+                  live={false}
+                  className="mt-1"
+                />
                 <p className="text-sm font-heading font-bold text-primary mt-1">Rs {(item.pricePerPc * item.qty).toLocaleString()}</p>
               </div>
               <button onClick={() => removeItem(item.productId)} className="text-muted-foreground hover:text-danger text-xs self-start">×</button>

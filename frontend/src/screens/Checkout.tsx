@@ -5,16 +5,13 @@ import { useCart } from "@/contexts/CartContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { useOrders } from "@/contexts/OrdersContext";
-import { Copy, Check, MapPin, Plus, Upload, X, ShieldAlert, CreditCard, Landmark, Tag, Loader2 } from "lucide-react";
+import { Check, MapPin, Plus, Upload, X, ShieldAlert, CreditCard, Landmark, Tag, Loader2 } from "lucide-react";
+import { BankDetailsCard } from "@/components/BankDetailsCard";
+import { CityCombobox } from "@/components/CityCombobox";
+import { provinceOf } from "@/data/pakistanCities";
 import { toast } from "sonner";
 import { applyPromoCode, type AppliedPromo } from "@/lib/api/promoCodesApi";
 
-const cities = ["Lahore", "Karachi", "Islamabad", "Faisalabad", "Rawalpindi", "Multan", "Peshawar", "Quetta", "Other"];
-
-const provinceMap: Record<string, string> = {
-  Lahore: "Punjab", Faisalabad: "Punjab", Rawalpindi: "Punjab", Multan: "Punjab",
-  Karachi: "Sindh", Islamabad: "ICT", Peshawar: "KPK", Quetta: "Balochistan",
-};
 
 export default function CheckoutPage() {
   const { items, total, clearCart } = useCart();
@@ -22,7 +19,6 @@ export default function CheckoutPage() {
   const { addresses, defaultAddress } = useProfile();
   const { addOrder } = useOrders();
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<string>("bank_transfer");
   const [addressMode, setAddressMode] = useState<"saved" | "new">(addresses.length > 0 ? "saved" : "new");
@@ -108,13 +104,7 @@ export default function CheckoutPage() {
     }
   }, [defaultAddress, selectedAddressId]);
 
-  const province = provinceMap[form.city] || "";
-
-  const handleCopy = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
+  const province = provinceOf(form.city);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -205,7 +195,8 @@ export default function CheckoutPage() {
       router.push(`/order/${createdOrder.id}`);
     } catch (err) {
       console.error("Order placement failed:", err);
-      toast.error("Order placement failed. Please try again.");
+      // Show the server's reason (e.g. "Minimum order is 30 pcs for …") when there is one.
+      toast.error(err instanceof Error && err.message ? err.message : "Order placement failed. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -305,10 +296,12 @@ export default function CheckoutPage() {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="text-sm font-medium block mb-1">City *</label>
-                      <select value={form.city} onChange={e => setForm({ ...form, city: e.target.value })} required className="w-full h-11 px-3 rounded-lg border border-border bg-card focus:border-primary focus:outline-none">
-                        <option value="">Select</option>
-                        {cities.map(c => <option key={c}>{c}</option>)}
-                      </select>
+                      <CityCombobox
+                        value={form.city}
+                        onChange={city => setForm(f => ({ ...f, city }))}
+                        required
+                        className="w-full h-11 px-3 rounded-lg border border-border bg-card focus:border-primary focus:outline-none"
+                      />
                     </div>
                     <div>
                       <label className="text-sm font-medium block mb-1">Province</label>
@@ -347,16 +340,7 @@ export default function CheckoutPage() {
                 </button>
 
                 {paymentMethod === "bank_transfer" && (
-                  <div className="mt-3 p-4 bg-muted rounded-lg text-sm space-y-1 animate-fade-in-up border border-border">
-                    <p>Bank: <strong>UBL</strong></p>
-                    <p>Account Title: <strong>FINK TECH</strong></p>
-                    <div className="flex items-center gap-2">
-                      <p>Account #: <strong className="font-mono">0673388681734</strong></p>
-                      <button type="button" onClick={() => handleCopy("0673388681734")} className="text-primary">
-                        {copied ? <Check size={14} /> : <Copy size={14} />}
-                      </button>
-                    </div>
-                  </div>
+                  <BankDetailsCard className="mt-3 animate-fade-in-up" />
                 )}
               </div>
 
@@ -486,11 +470,7 @@ export default function CheckoutPage() {
             </div>
 
             {/* Payment Transfer Instructions Box */}
-            <div className="p-3 bg-muted/60 rounded-xl text-xs space-y-1.5 border border-border font-mono">
-              <p><span className="text-muted-foreground font-sans">Bank:</span> UBL</p>
-              <p><span className="text-muted-foreground font-sans">Account Title:</span> FINK TECH</p>
-              <p><span className="text-muted-foreground font-sans">Account #:</span> 0673388681734</p>
-            </div>
+            <BankDetailsCard />
 
             {/* File Upload Box */}
             <div className="space-y-3">

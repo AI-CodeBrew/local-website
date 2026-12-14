@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Facebook, Instagram, MessageCircle } from "lucide-react";
 import { COMPANY, POLICY_LINKS } from "@/lib/company";
+import { ChatButton } from "@/components/ChatButton";
 
 const footerLinks = [
   { label: "How it works", href: "/#how-it-works" },
   { label: "Register", href: "/apply" },
   { label: "Member login", href: "/login" },
   { label: "FAQs", href: "/faqs" },
-  { label: "WhatsApp support", href: COMPANY.whatsappUrl },
 ];
 
 const socialLinks = [
@@ -86,6 +86,11 @@ export function Footer() {
                   )}
                 </li>
               ))}
+              <li>
+                <ChatButton className="text-sm text-muted-foreground hover:text-primary transition-colors">
+                  Live chat support
+                </ChatButton>
+              </li>
             </ul>
             <p className="font-heading font-semibold text-primary-foreground text-sm mb-4 mt-8">Policies</p>
             <ul className="space-y-2.5">
@@ -102,17 +107,12 @@ export function Footer() {
           <div>
             <p className="font-heading font-semibold text-primary-foreground text-sm mb-4">Get in touch</p>
             <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-              Questions about bulk pricing or membership? Call or message us on WhatsApp.
+              Questions about bulk pricing or membership? Our team replies in live chat.
             </p>
-            <a
-              href={COMPANY.whatsappUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 h-10 px-5 rounded-pill bg-olive text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
-            >
+            <ChatButton className="inline-flex items-center gap-2 h-10 px-5 rounded-pill bg-olive text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity">
               <MessageCircle size={16} />
-              WhatsApp {COMPANY.phoneDisplay}
-            </a>
+              Chat with us
+            </ChatButton>
             <p className="text-sm text-muted-foreground mt-4">
               <a href={`mailto:${COMPANY.email}`} className="hover:text-primary transition-colors">
                 {COMPANY.email}

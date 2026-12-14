@@ -267,7 +267,7 @@ export default function OrderDetailPage() {
         <div className="flex flex-wrap gap-3">
           <button className="h-11 px-6 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-accent-hover transition-colors">Reorder all items</button>
           <button onClick={handlePrintInvoice} className="h-11 px-6 rounded-lg border border-border text-sm hover:bg-muted transition-colors">Download invoice</button>
-          <a href={`https://wa.me/923001234567?text=Issue%20with%20order%20${order.id}`} target="_blank" rel="noopener noreferrer"
+          <a href={`https://wa.me/923394223327?text=Issue%20with%20order%20${order.id}`} target="_blank" rel="noopener noreferrer"
             className="h-11 px-6 rounded-lg border border-border text-sm hover:bg-muted transition-colors flex items-center">Report an issue</a>
         </div>
       </div>

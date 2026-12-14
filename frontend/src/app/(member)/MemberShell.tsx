@@ -12,7 +12,9 @@ export function MemberShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authReady && !isLoggedIn) {
-      router.replace("/login");
+      // Come back to this page after signing in (e.g. a product opened from the home page search).
+      const next = window.location.pathname + window.location.search;
+      router.replace(`/login?next=${encodeURIComponent(next)}`);
     }
   }, [authReady, isLoggedIn, router]);
 

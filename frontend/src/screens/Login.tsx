@@ -4,10 +4,19 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
+/** Where to go after signing in: the page the visitor came from, if it's on this site. */
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next") ?? "";
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") && !next.startsWith("/login")
+    ? next
+    : "/dashboard";
+}
+
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const { login } = useAuth();
@@ -21,9 +30,9 @@ export default function LoginPage() {
     }
     setBusy(true);
     setError("");
-    const result = await login(email.trim(), password);
+    const result = await login(email.trim(), password, remember);
     setBusy(false);
-    if (result.ok) router.push("/dashboard");
+    if (result.ok) router.push(nextPath());
     else setError(result.message?.trim() || "Could not sign you in. Try again.");
   };
 
@@ -71,6 +80,15 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+            <label className="flex w-fit cursor-pointer select-none items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={e => setRemember(e.target.checked)}
+                className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+              />
+              Remember me
+            </label>
             <button
               type="submit"
               disabled={busy}
@@ -79,18 +97,10 @@ export default function LoginPage() {
               {busy ? "Signing in…" : "Login"}
             </button>
           </form>
-          <div className="text-center mt-4 space-y-2">
+          <div className="text-center mt-4">
             <Link href="/apply" className="text-sm text-primary hover:underline block">
               Not a member yet? Register free →
             </Link>
-            <a
-              href="https://wa.me/923394223327?text=Hello%20The%20Local%20Baba%2C%20I%20forgot%20my%20password.%20My%20registered%20email%20is%3A%20"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm text-muted-foreground hover:text-foreground block"
-            >
-              Forgot password? WhatsApp us →
-            </a>
           </div>
         </div>
       </div>

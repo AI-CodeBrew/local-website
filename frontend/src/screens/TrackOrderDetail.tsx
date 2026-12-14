@@ -81,7 +81,7 @@ export default function TrackOrderDetailPage() {
                         className="h-8 px-3 rounded-lg border border-border text-xs flex items-center gap-1 hover:bg-muted">
                         Track on {order.courier} <ExternalLink size={12} />
                       </a>
-                      <a href={`https://wa.me/923001234567?text=Track%20order%20${order.id}`} target="_blank" rel="noopener noreferrer"
+                      <a href={`https://wa.me/923394223327?text=Track%20order%20${order.id}`} target="_blank" rel="noopener noreferrer"
                         className="h-8 px-3 rounded-lg bg-olive text-primary-foreground text-xs flex items-center">Get WA update</a>
                     </div>
                   </div>

@@ -52,7 +52,7 @@ function placeholderImage() {
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
 
-type ApiProductRow = {
+export type ApiProductRow = {
   id: string;
   sku: string | null;
   slug: string;
@@ -77,7 +77,7 @@ type ApiProductRow = {
   showInCategoryHome: boolean;
 };
 
-function mapApiRowToProduct(row: ApiProductRow): Product {
+export function mapApiRowToProduct(row: ApiProductRow): Product {
   const sku = row.sku?.trim() ? row.sku.trim() : fallbackSku(row.slug);
   return {
     id: row.id,
@@ -125,6 +125,16 @@ async function fetchProducts(params: Record<string, string>, auth: boolean): Pro
  * same visible-only set everyone else does. */
 export async function fetchCatalogProductsFromDb(): Promise<Product[]> {
   return fetchProducts({}, false);
+}
+
+/** Up to `limit` visible products in one category, newest first (for "more like this" rows). */
+export async function fetchCatalogProductsInCategory(category: string, limit: number): Promise<Product[]> {
+  return fetchProducts({ category, limit: String(limit) }, false);
+}
+
+/** The newest visible products, with prices and stock (for the home page showcase). */
+export async function fetchNewestProducts(limit: number): Promise<Product[]> {
+  return fetchProducts({ limit: String(limit) }, false);
 }
 
 export async function fetchAdminProductsFromDb(): Promise<Product[]> {

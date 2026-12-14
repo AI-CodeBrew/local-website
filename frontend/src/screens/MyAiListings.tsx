@@ -136,7 +136,7 @@ export default function MyAiListingsScreen() {
               <p className="text-sm text-muted-foreground mt-1 max-w-xl leading-relaxed">
                 {subStatus === "pending"
                   ? "⏳ Your $10 payment proof has been submitted! Waiting for confirmation from Admin. AI Listing features remain locked until Admin approves your payment."
-                  : "Monthly subscription ($10/month) is required to unlock AI Listing generation and direct Shopify publishing. Pay via Meezan Bank and submit your screenshot proof."}
+                  : "Monthly subscription ($10/month) is required to unlock AI Listing generation and direct Shopify publishing. Pay via UBL bank transfer and submit your screenshot proof."}
               </p>
               {subStatus === "pending" && (
                 <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs font-semibold">
@@ -179,7 +179,7 @@ export default function MyAiListingsScreen() {
                 ? "Your $10 payment proof screenshot has been submitted and is currently waiting for Admin confirmation. AI Listing features will unlock automatically as soon as Admin confirms your payment!"
                 : subStatus === "expired"
                 ? "Your 30-day subscription has expired. Please renew your $10/month subscription to regain access to AI Listing features."
-                : "Subscribe for $10/month to unlock unlimited AI Listing generation and direct Shopify publishing. Pay via Meezan Bank and upload your screenshot proof."}
+                : "Subscribe for $10/month to unlock unlimited AI Listing generation and direct Shopify publishing. Pay via UBL bank transfer and upload your screenshot proof."}
             </p>
           </div>
           <button
@@ -201,7 +201,7 @@ export default function MyAiListingsScreen() {
               <div className="space-y-1">
                 <h3 className="font-heading font-bold text-lg text-foreground">No Saved AI Listings</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Browse products in the Wholesale Catalogue, click <b>AI Listing</b> on any item to generate visual AI listings, and save them here.
+                  Open any product from the Wholesale Catalogue, click <b>AI Listing</b> on its page to generate visual AI listings, and save them here.
                 </p>
               </div>
               <Link

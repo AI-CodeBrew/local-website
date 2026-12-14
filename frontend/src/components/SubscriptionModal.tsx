@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Lock, Copy, Check, Upload, Clock, ShieldCheck, X, Building2 } from "lucide-react";
+import { Lock, Check, Upload, Clock, ShieldCheck, X, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { submitPaymentProof } from "@/lib/api/subscriptionApi";
+import { BankDetailsCard } from "@/components/BankDetailsCard";
 
 interface SubscriptionModalProps {
   isOpen: boolean;
@@ -14,13 +15,6 @@ interface SubscriptionModalProps {
   currentStatus?: "pending" | "active" | "rejected" | "expired" | "none";
   onSuccess?: () => void;
 }
-
-const BANK_DETAILS = {
-  bankName: "UBL",
-  accountTitle: "FINK TECH",
-  accountNumber: "0673388681734",
-  amount: "$10.00",
-};
 
 export function SubscriptionModal({
   isOpen,
@@ -38,7 +32,6 @@ export function SubscriptionModal({
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [copiedAccountNumber, setCopiedAccountNumber] = useState(false);
 
   // Sync email/name whenever props or member changes
   useEffect(() => {
@@ -49,13 +42,6 @@ export function SubscriptionModal({
   }, [userEmail, userName, member]);
 
   if (!isOpen) return null;
-
-  const handleCopyAccountNumber = () => {
-    navigator.clipboard.writeText(BANK_DETAILS.accountNumber);
-    setCopiedAccountNumber(true);
-    toast.success("Account number copied to clipboard!");
-    setTimeout(() => setCopiedAccountNumber(false), 2000);
-  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];
@@ -200,32 +186,7 @@ export function SubscriptionModal({
             <Building2 size={14} /> Bank Account Transfer Details
           </h4>
 
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between items-center py-1 border-b border-border/50">
-              <span className="text-muted-foreground">Bank Name:</span>
-              <span className="font-medium text-foreground">{BANK_DETAILS.bankName}</span>
-            </div>
-            <div className="flex justify-between items-center py-1 border-b border-border/50">
-              <span className="text-muted-foreground">Account Title:</span>
-              <span className="font-medium text-foreground">{BANK_DETAILS.accountTitle}</span>
-            </div>
-            <div className="flex justify-between items-center py-1">
-              <span className="text-muted-foreground">Account #:</span>
-              <div className="flex items-center gap-2">
-                <code className="bg-background px-2 py-0.5 rounded text-xs font-mono font-semibold text-primary">
-                  {BANK_DETAILS.accountNumber}
-                </code>
-                <button
-                  type="button"
-                  onClick={handleCopyAccountNumber}
-                  className="p-1 text-muted-foreground hover:text-primary transition-colors"
-                  title="Copy account number"
-                >
-                  {copiedAccountNumber ? <Check size={16} className="text-emerald-500" /> : <Copy size={16} />}
-                </button>
-              </div>
-            </div>
-          </div>
+          <BankDetailsCard />
         </div>
 
         {/* Submit Form */}
