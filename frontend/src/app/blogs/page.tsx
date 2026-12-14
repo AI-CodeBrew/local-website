@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowUpRight, X, Clock, Tag, ChevronRight } from "lucide-react";
+import { SiteFooter } from "@/components/layout/LegalPageShell";
 
 const blogs = [
   {
@@ -586,50 +587,7 @@ export default function BlogsPage() {
         </div>
       )}
 
-      {/* Footer — same orange-500 style as landing page */}
-      <footer className="bg-orange-500 text-white">
-        <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-16 md:grid-cols-4">
-          <div className="md:col-span-2">
-            <div className="flex items-center gap-2">
-              <span className="grid h-8 w-8 shrink-0 place-items-center bg-white"><Image src="/logo-mark.png" alt="" width={24} height={24} className="h-6 w-6" /></span>
-              <span className="font-heading text-lg font-bold tracking-tight text-white">THE LOCAL BABA</span>
-            </div>
-            <p className="mt-4 max-w-sm text-sm text-white/80">
-              The B2B sourcing platform for Pakistani resellers. Direct-importer rates, tested SKUs, 48-hour dispatch.
-            </p>
-            <div className="mt-4 space-y-1">
-              <p className="text-sm text-white/80"><span className="font-semibold text-white">Head Office:</span> Building No. 140, Second Floor, CCA-2 DHA Phase 6 Lahore</p>
-              <p className="text-sm text-white/80"><span className="font-semibold text-white">Shop:</span> G-131 Central Plaza Karachi</p>
-              <p className="text-sm text-white/80"><span className="font-semibold text-white">Warehouse:</span> —</p>
-            </div>
-          </div>
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-widest text-white font-bold">Platform</div>
-            <ul className="mt-4 space-y-2 text-sm">
-              <li><Link href="/catalog" className="text-white hover:text-slate-800 transition-colors">Catalog</Link></li>
-              <li><Link href="/#sourcing" className="text-white hover:text-slate-800 transition-colors">Sourcing</Link></li>
-              <li><Link href="/#how" className="text-white hover:text-slate-800 transition-colors">How it works</Link></li>
-              <li><Link href="/#savings" className="text-white hover:text-slate-800 transition-colors">Pricing</Link></li>
-              <li><Link href="/blogs" className="text-white font-semibold transition-colors">Blogs</Link></li>
-            </ul>
-          </div>
-          <div>
-            <div className="font-mono text-[11px] uppercase tracking-widest text-white font-bold">Company</div>
-            <ul className="mt-4 space-y-2 text-sm">
-              <li><Link href="/apply" className="text-white hover:text-slate-800 transition-colors">Register</Link></li>
-              <li><Link href="/login" className="text-white hover:text-slate-800 transition-colors">Sign in</Link></li>
-              <li><Link href="/terms" className="text-white hover:text-slate-800 transition-colors">Terms of Service</Link></li>
-              <li><Link href="/privacy" className="text-white hover:text-slate-800 transition-colors">Privacy Policy</Link></li>
-            </ul>
-          </div>
-        </div>
-        <div className="border-t border-white/20">
-          <div className="mx-auto flex max-w-[1400px] flex-wrap items-center justify-between gap-3 px-6 py-6 font-mono text-[11px] uppercase tracking-widest text-white/70">
-            <span>© 2026 The Local Baba · Karachi · Lahore · Islamabad</span>
-            <span>Made with ◆ for resellers</span>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }
