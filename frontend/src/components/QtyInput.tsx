@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 
 /** Lowest quantity a member can order of any product. */
@@ -29,6 +29,8 @@ type Props = {
    * false: only when they leave the box or press Enter (use where each change hits the API).
    */
   live?: boolean;
+  /** One bordered control, − [ 50 pcs ] +, that fills its row (for narrow product cards). */
+  joined?: boolean;
   className?: string;
 };
 
@@ -36,7 +38,7 @@ type Props = {
  * − [ 50 ] + quantity selector. The number can be typed directly; anything
  * below `min` snaps up to `min` (with a toast) when the member leaves the box.
  */
-export function QtyInput({ value, onChange, min, size = "md", suffix, live = true, className = "" }: Props) {
+export function QtyInput({ value, onChange, min, size = "md", suffix, live = true, joined = false, className = "" }: Props) {
   // null = not editing (show `value`); string = what the member is typing.
   const [draft, setDraft] = useState<string | null>(null);
   const s = SIZES[size];
@@ -71,6 +73,54 @@ export function QtyInput({ value, onChange, min, size = "md", suffix, live = tru
   };
 
   const step = (delta: number) => onChange(Math.min(MAX_ORDER_QTY, Math.max(min, value + delta)));
+
+  const inputProps = {
+    type: "text",
+    inputMode: "numeric",
+    pattern: "[0-9]*",
+    autoComplete: "off",
+    "aria-label": "Quantity",
+    "aria-invalid": tooLow,
+    title: `Minimum ${min} pcs`,
+    value: shown,
+    onFocus: (e: FocusEvent<HTMLInputElement>) => {
+      setDraft(String(value));
+      e.target.select();
+    },
+    onChange: (e: ChangeEvent<HTMLInputElement>) => handleType(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Enter") e.currentTarget.blur();
+    },
+  } as const;
+
+  if (joined) {
+    const joinedButton =
+      "grid w-9 shrink-0 place-items-center text-base text-foreground transition-colors hover:bg-muted disabled:opacity-40 disabled:hover:bg-transparent";
+    return (
+      <div
+        className={`flex h-9 items-stretch overflow-hidden rounded-lg border bg-background transition-colors focus-within:ring-2 ${
+          tooLow ? "border-danger focus-within:ring-danger/30" : "border-border focus-within:border-primary focus-within:ring-primary/30"
+        } ${className}`}
+      >
+        <button type="button" onClick={() => step(-1)} disabled={value <= min} className={joinedButton} aria-label="Decrease quantity">
+          −
+        </button>
+        <label className="flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 border-x border-border">
+          <input
+            {...inputProps}
+            className={`w-full min-w-0 max-w-[3.5rem] bg-transparent text-right font-mono text-sm font-semibold tabular-nums outline-none ${
+              tooLow ? "text-danger" : ""
+            }`}
+          />
+          {suffix && <span className="shrink-0 text-xs text-muted-foreground">{suffix}</span>}
+        </label>
+        <button type="button" onClick={() => step(1)} disabled={value >= MAX_ORDER_QTY} className={joinedButton} aria-label="Increase quantity">
+          +
+        </button>
+      </div>
+    );
+  }
 
   const buttonClass = `${s.button} border border-border flex items-center justify-center text-foreground hover:bg-muted transition-colors disabled:opacity-40 disabled:hover:bg-transparent shrink-0`;
 

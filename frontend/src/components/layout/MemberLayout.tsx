@@ -40,7 +40,7 @@ export function MemberLayout({ children }: { children: React.ReactNode }) {
       aria-expanded={!collapsed}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
       className={cn(
-        "flex w-full shrink-0 items-center gap-3 border-b border-border py-3.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-primary",
+        "flex w-full shrink-0 items-center gap-3 border-b border-[hsl(24_35%_89%)] py-3.5 text-sm text-muted-foreground transition-colors hover:bg-primary/5 hover:text-primary",
         collapsed ? "justify-center px-0" : "px-6",
       )}
     >
@@ -54,7 +54,8 @@ export function MemberLayout({ children }: { children: React.ReactNode }) {
       {/* Desktop sidebar (on mobile the same links open from the navbar's menu button) */}
       <aside
         className={cn(
-          "hidden md:flex flex-col bg-card fixed top-16 bottom-0 z-40",
+          // A soft warm tint and an edge line, so the menu stands apart from the white page.
+          "hidden md:flex flex-col fixed top-16 bottom-0 z-40 border-r border-[hsl(24_35%_89%)] bg-[hsl(24_50%_97%)]",
           collapsed ? "w-16" : "w-[220px]",
         )}
       >

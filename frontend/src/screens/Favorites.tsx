@@ -69,7 +69,7 @@ export default function FavoritesPage() {
           </div>
           <Link
             href="/catalogue"
-            className="inline-flex items-center gap-2 h-10 px-6 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-accent-hover transition-colors inline-block pt-2.5"
+            className="inline-flex items-center justify-center gap-2 h-10 px-6 rounded-lg bg-primary text-primary-foreground text-sm font-semibold hover:bg-accent-hover transition-colors"
           >
             Explore Catalogue
           </Link>

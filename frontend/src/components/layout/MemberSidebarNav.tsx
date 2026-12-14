@@ -43,7 +43,7 @@ export function MemberSidebarNav({ onNavigate, collapsed = false }: { onNavigate
         const linkClass = cn(
           "flex items-center border-l-[3px] py-3 text-sm transition-colors",
           collapsed ? "justify-center px-0" : "justify-between px-6",
-          active ? "text-primary border-primary bg-muted font-semibold" : "text-foreground hover:text-primary border-transparent",
+          active ? "text-primary border-primary bg-primary/10 font-semibold" : "text-foreground hover:text-primary hover:bg-primary/5 border-transparent",
         );
 
         if (collapsed) {

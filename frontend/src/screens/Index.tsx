@@ -5,7 +5,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   LayoutGrid,
@@ -60,9 +59,9 @@ export default function LandingPage() {
       <Nav />
       <Marquee />
       <Hero />
-      <TrendingDrop products={products} isLoading={isLoading} />
-      <Categories />
       <Sourcing />
+      <Categories />
+      <TrendingDrop products={products} isLoading={isLoading} />
       <Process />
       <Savings />
       <Testimonials />
@@ -143,18 +142,7 @@ function Hero() {
       <div className="mx-auto max-w-[1400px] px-6 pb-12 pt-10 lg:pb-14 lg:pt-12">
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-10">
           <div className="lg:col-span-7">
-            <Link
-              href={catalogHref({ collection: "new" })}
-              className="group inline-flex items-center gap-2.5 rounded-full border border-white/15 bg-white/[0.06] py-1 pl-1 pr-3.5 text-[13px] text-white/80 backdrop-blur transition hover:border-white/30 hover:bg-white/10 hover:text-white"
-            >
-              <span className="rounded-full bg-primary px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">
-                New
-              </span>
-              Fresh drop every Thursday
-              <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" aria-hidden />
-            </Link>
-
-            <h1 className="mt-6 font-heading text-[40px] font-bold leading-[1.04] tracking-tight text-white sm:text-5xl xl:text-[64px]">
+            <h1 className="font-heading text-[40px] font-bold leading-[1.04] tracking-tight text-white sm:text-5xl xl:text-[64px]">
               Wholesale,{" "}
               <span className="relative inline-block whitespace-nowrap text-primary">
                 the way
