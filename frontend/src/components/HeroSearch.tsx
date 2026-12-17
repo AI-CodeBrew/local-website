@@ -21,13 +21,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  MessageCircle,
   PackageSearch,
   Search,
   X,
 } from "lucide-react";
 import { ProductMedia } from "@/components/ProductMedia";
-import { QtyInput, MIN_ORDER_QTY } from "@/components/QtyInput";
+import { SourceRequestForm } from "@/components/SourceRequestForm";
 import {
   fetchLatestProducts,
   fetchSearchIndex,
@@ -36,7 +35,6 @@ import {
   topCategories,
   type SearchItem,
 } from "@/lib/productSearch";
-import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 6;
@@ -64,7 +62,7 @@ function catalogueUrl(query: string, category: string): string {
   if (query.trim()) params.set("q", query.trim());
   if (category) params.set("category", category);
   const qs = params.toString();
-  return qs ? `/catalog?${qs}` : "/catalog";
+  return qs ? `/products?${qs}` : "/products";
 }
 
 /**
@@ -75,7 +73,14 @@ function catalogueUrl(query: string, category: string): string {
 export function HeroSearch({ aside }: { aside?: ReactNode }) {
   const [tab, setTab] = useState<Tab>("search");
   const [sourceDraft, setSourceDraft] = useState("");
+  // "Source it for me" glows until it has been opened once.
+  const [sourceSeen, setSourceSeen] = useState(false);
   const tabsId = useId();
+
+  const openTab = (next: Tab) => {
+    setTab(next);
+    if (next === "source") setSourceSeen(true);
+  };
 
   // The same products, in the same order, that members see in their catalogue.
   const latest = useQuery({
@@ -87,7 +92,7 @@ export function HeroSearch({ aside }: { aside?: ReactNode }) {
 
   const askToSource = (what: string) => {
     setSourceDraft(what);
-    setTab("source");
+    openTab("source");
   };
 
   return (
@@ -99,32 +104,42 @@ export function HeroSearch({ aside }: { aside?: ReactNode }) {
         <div role="tablist" aria-label="Find products" className="flex gap-1">
           {(
             [
-              ["search", Search, "Search catalogue", "Search"],
+              ["search", Search, "Search product", "Search"],
               ["source", PackageSearch, "Source it for me", "Source it"],
             ] as const
-          ).map(([key, Icon, label, shortLabel]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              id={`${tabsId}-${key}`}
-              aria-selected={tab === key}
-              aria-label={label}
-              aria-controls={`${tabsId}-${key}-panel`}
-              onClick={() => setTab(key)}
-              style={{ backgroundColor: tab === key ? PANEL_TOP : TAB_IDLE }}
-              className={cn(
-                "flex items-center gap-2 rounded-t-2xl px-5 py-3 font-heading text-sm font-bold backdrop-blur-md transition-colors sm:px-7 sm:py-3.5 sm:text-base",
-                tab === key ? "text-white" : "text-white/60 hover:text-white",
-              )}
-            >
-              <Icon className={cn("h-4 w-4 sm:h-[18px] sm:w-[18px]", tab === key && "text-primary")} aria-hidden />
-              <span className="sm:hidden" aria-hidden>
-                {shortLabel}
-              </span>
-              <span className="hidden sm:inline">{label}</span>
-            </button>
-          ))}
+          ).map(([key, Icon, label, shortLabel]) => {
+            const attention = key === "source" && tab !== "source" && !sourceSeen;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                id={`${tabsId}-${key}`}
+                aria-selected={tab === key}
+                aria-label={label}
+                aria-controls={`${tabsId}-${key}-panel`}
+                onClick={() => openTab(key)}
+                style={{ backgroundColor: tab === key ? PANEL_TOP : TAB_IDLE }}
+                className={cn(
+                  "flex items-center gap-2 rounded-t-2xl px-5 py-3 font-heading text-sm font-bold backdrop-blur-md transition-colors sm:px-7 sm:py-3.5 sm:text-base",
+                  tab === key || attention ? "text-white" : "text-white/60 hover:text-white",
+                  attention && "attention-tab",
+                )}
+              >
+                <Icon className={cn("h-4 w-4 sm:h-[18px] sm:w-[18px]", (tab === key || attention) && "text-primary")} aria-hidden />
+                <span className="sm:hidden" aria-hidden>
+                  {shortLabel}
+                </span>
+                <span className="hidden sm:inline">{label}</span>
+                {attention && (
+                  <span className="relative flex h-2 w-2" aria-hidden>
+                    <span className="absolute inset-0 animate-ping rounded-full bg-primary" />
+                    <span className="relative h-2 w-2 rounded-full bg-primary" />
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -136,7 +151,7 @@ export function HeroSearch({ aside }: { aside?: ReactNode }) {
           <SearchTab examples={latestItems} onAskToSource={askToSource} />
         </div>
         <div role="tabpanel" id={`${tabsId}-source-panel`} aria-labelledby={`${tabsId}-source`} hidden={tab !== "source"}>
-          {tab === "source" && <SourceTab key={sourceDraft} initialProduct={sourceDraft} />}
+          {tab === "source" && <SourceRequestForm key={sourceDraft} initialProduct={sourceDraft} />}
         </div>
 
         <ProductStrip items={latestItems} loading={latest.isPending} failed={latest.isError} />
@@ -224,7 +239,7 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
     e.preventDefault();
     if (open && active >= 0 && shown[active]) {
       setOpen(false);
-      router.push(`/catalog/${shown[active].slug}`);
+      router.push(`/products/${shown[active].slug}`);
       return;
     }
     goToResults();
@@ -362,7 +377,7 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
             ) : index.isError ? (
               <p className="px-5 py-4 text-sm text-neutral-500">
                 Search isn&apos;t available right now.{" "}
-                <Link href="/catalog" className="font-semibold text-primary hover:underline">
+                <Link href="/products" className="font-semibold text-primary hover:underline">
                   Open the catalogue
                 </Link>
               </p>
@@ -394,7 +409,7 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
                       onMouseEnter={() => setActive(i)}
                     >
                       <Link
-                        href={`/catalog/${p.slug}`}
+                        href={`/products/${p.slug}`}
                         tabIndex={-1}
                         onClick={() => setOpen(false)}
                         className={cn("mx-1.5 flex items-center gap-3 rounded-xl px-3 py-2", i === active && "bg-primary/[0.08]")}
@@ -443,7 +458,7 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
 
       {popular.length > 0 && (
         <div className="mt-3.5 flex flex-wrap items-center gap-2 px-1">
-          <span className="text-xs text-white/60">Popular:</span>
+          <span className="text-xs text-white/60">Trendy:</span>
           {popular.map(c => (
             <button
               key={c}
@@ -462,80 +477,6 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
         </div>
       )}
     </div>
-  );
-}
-
-function SourceTab({ initialProduct }: { initialProduct: string }) {
-  const [product, setProduct] = useState(initialProduct);
-  const [qty, setQty] = useState(100);
-  const [chat, setChat] = useState<"opened" | "unavailable" | null>(null);
-  const [error, setError] = useState("");
-
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const what = product.trim();
-    if (!what) {
-      setError("Tell us what you're looking for.");
-      return;
-    }
-    setError("");
-    openSupportChat(`Hi! Please source this for me.\nProduct: ${what}\nQuantity: ${qty} pcs`);
-    setChat("opened");
-    // If the chat still hasn't appeared (an ad blocker can stop it), say so instead of failing silently.
-    window.setTimeout(() => {
-      if (!isSupportChatReady()) setChat("unavailable");
-    }, 4000);
-  };
-
-  return (
-    <form onSubmit={onSubmit} noValidate>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">Product name or link</span>
-          <input
-            value={product}
-            onChange={e => {
-              setProduct(e.target.value);
-              setChat(null);
-            }}
-            placeholder="Product name, or paste a link"
-            aria-invalid={!!error}
-            className={cn(
-              "h-14 w-full rounded-full bg-white px-6 text-[15px] text-neutral-900 shadow-lg outline-none ring-2 transition-shadow placeholder:text-neutral-500 focus:ring-primary/70 sm:h-[60px]",
-              error ? "ring-red-400" : "ring-transparent",
-            )}
-          />
-        </label>
-        <div className="flex gap-2">
-          <div className="flex h-14 shrink-0 items-center rounded-full bg-white px-3 text-neutral-900 shadow-lg sm:h-[60px]">
-            <QtyInput value={qty} onChange={setQty} min={MIN_ORDER_QTY} size="sm" suffix="pcs" />
-          </div>
-          <button
-            type="submit"
-            className="flex h-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-6 font-heading text-sm font-bold text-primary-foreground shadow-lg transition-colors hover:bg-accent-hover sm:h-[60px] sm:flex-none sm:px-8 sm:text-base"
-          >
-            <MessageCircle className="h-4 w-4" aria-hidden />
-            Get a quote
-          </button>
-        </div>
-      </div>
-      <p className="mt-3 min-h-[1.25rem] px-1 text-xs" role="status">
-        {error ? (
-          <span className="text-red-300">{error}</span>
-        ) : chat === "opened" ? (
-          <span className="text-white/85">Your request is ready in the chat — press send and our team will reply there.</span>
-        ) : chat === "unavailable" ? (
-          <span className="text-red-300">
-            The chat couldn&apos;t load. If you use an ad blocker, allow this site and try again.
-          </span>
-        ) : (
-          <span className="text-white/65">
-            Can&apos;t find it in the catalogue? Our team in Guangzhou, Yiwu and Shenzhen can source it — from{" "}
-            {MIN_ORDER_QTY} pieces.
-          </span>
-        )}
-      </p>
-    </form>
   );
 }
 
@@ -594,7 +535,7 @@ function ProductStrip({ items, loading, failed }: { items: SearchItem[]; loading
               return (
                 <Link
                   key={p.id}
-                  href={`/catalog/${p.slug}`}
+                  href={`/products/${p.slug}`}
                   title={p.name}
                   className={cn("group shrink-0 snap-start rounded-2xl outline-offset-4", CARD_WIDTH)}
                 >
@@ -646,7 +587,7 @@ function ProductStrip({ items, loading, failed }: { items: SearchItem[]; loading
         <p className="hidden font-mono text-[11px] uppercase tracking-widest text-white/55 md:block">
           Next drop → Thursday · 09:00 PKT
         </p>
-        <Link href="/catalog" className="inline-flex items-center gap-1 text-sm text-white/80 transition-colors hover:text-white">
+        <Link href="/products" className="inline-flex items-center gap-1 text-sm text-white/80 transition-colors hover:text-white">
           View more <ArrowUpRight className="h-4 w-4" aria-hidden />
         </Link>
       </div>

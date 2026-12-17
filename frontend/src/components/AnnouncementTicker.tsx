@@ -75,6 +75,7 @@ export function AnnouncementTicker() {
 
   return (
     <section
+      data-ticker
       aria-label="Latest updates"
       className="sticky top-16 z-30 flex h-10 items-center bg-primary text-primary-foreground shadow-sm sm:h-11"
     >

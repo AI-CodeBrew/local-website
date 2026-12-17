@@ -2,8 +2,9 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, Phone } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { isPhoneNumber } from "@/lib/api/memberAuthApi";
 import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 
 /** Where to go after signing in: the page the visitor came from, if it's on this site. */
@@ -25,7 +26,7 @@ const inputClass =
   "h-12 w-full rounded-xl border border-neutral-200 bg-neutral-50/70 pl-11 text-[15px] text-neutral-900 outline-none transition placeholder:text-neutral-400 hover:border-neutral-300 focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/10";
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -37,13 +38,17 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
+    if (!identifier.trim() || !password.trim()) {
       setError("Please fill in all fields");
+      return;
+    }
+    if (!identifier.includes("@") && !isPhoneNumber(identifier)) {
+      setError("Enter your email, or your full phone number (for example 0300 1234567).");
       return;
     }
     setBusy(true);
     setError("");
-    const result = await login(email.trim(), password, remember);
+    const result = await login(identifier.trim(), password, remember);
     setBusy(false);
     if (result.ok) router.push(nextPath());
     else setError(result.message?.trim() || "Could not sign you in. Try again.");
@@ -52,9 +57,12 @@ export default function LoginPage() {
   // Password resets are done by our team, so this opens the live chat with the request written.
   const askForReset = () => {
     setChatDown(false);
-    openSupportChat(`Hi! I forgot my password and need help signing in.${email.trim() ? `\nAccount email: ${email.trim()}` : ""}`);
+    openSupportChat(`Hi! I forgot my password and need help signing in.${identifier.trim() ? `\nMy account: ${identifier.trim()}` : ""}`);
     window.setTimeout(() => setChatDown(!isSupportChatReady()), 4000);
   };
+
+  // The icon follows what's being typed.
+  const IdentifierIcon = /^\s*[+\d][\d\s().-]*$/.test(identifier) ? Phone : Mail;
 
   return (
     <main className="min-h-screen bg-white lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
@@ -124,18 +132,21 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
             <div>
-              <label htmlFor="login-email" className="mb-1.5 block text-sm font-medium text-neutral-800">
-                Email
+              <label htmlFor="login-identifier" className="mb-1.5 block text-sm font-medium text-neutral-800">
+                Email or phone number
               </label>
               <div className="relative">
-                <Mail size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden />
+                <IdentifierIcon size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400" aria-hidden />
                 <input
-                  id="login-email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  type="email"
-                  autoComplete="email"
+                  id="login-identifier"
+                  value={identifier}
+                  onChange={e => setIdentifier(e.target.value)}
+                  placeholder="you@example.com or 0300 1234567"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className={`${inputClass} pr-4`}
                 />
               </div>

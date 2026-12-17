@@ -16,5 +16,6 @@ export function useMergedCatalog() {
     isLoading: query.isLoading,
     isFetching: query.isFetching,
     error: query.error,
+    refetch: query.refetch,
   };
 }

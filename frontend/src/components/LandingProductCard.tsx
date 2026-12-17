@@ -67,7 +67,7 @@ export function LandingProductCard({ product }: Props) {
             href="/apply"
             className="mt-3 w-full h-9 rounded-lg bg-primary/10 text-primary text-xs font-semibold flex items-center justify-center gap-1.5 group-hover:bg-primary group-hover:text-primary-foreground transition-colors"
           >
-            Register to order
+            Sign up to order
             <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
           </Link>
         </div>

@@ -422,9 +422,9 @@ export default function BlogsPage() {
             <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
           </Link>
           <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
-            <Link href="/catalog" className="transition duration-200 hover:text-primary/80">Catalog</Link>
-            <Link href="/#sourcing" className="transition duration-200 hover:text-primary/80">Sourcing</Link>
-            <Link href="/#how" className="transition duration-200 hover:text-primary/80">How it works</Link>
+            <Link href="/products" className="transition duration-200 hover:text-primary/80">Products</Link>
+            <Link href="/sourcing" className="transition duration-200 hover:text-primary/80">Sourcing</Link>
+            <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80">How it works</Link>
             <Link href="/#savings" className="transition duration-200 hover:text-primary/80">Pricing</Link>
             <Link href="/blogs" className="transition duration-200 text-foreground font-bold border-b border-primary pb-0.5">Blogs</Link>
           </nav>
@@ -439,7 +439,7 @@ export default function BlogsPage() {
               href="/apply"
               className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 whitespace-nowrap px-3.5 py-2.5 sm:px-4 font-mono text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg"
             >
-              Register free
+              Sign up
               <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>
@@ -579,7 +579,7 @@ export default function BlogsPage() {
                   href="/apply"
                   className="shrink-0 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-widest text-primary-foreground hover:bg-primary/90 transition-colors"
                 >
-                  Register free <ArrowUpRight size={13} />
+                  Sign up <ArrowUpRight size={13} />
                 </Link>
               </div>
             </div>

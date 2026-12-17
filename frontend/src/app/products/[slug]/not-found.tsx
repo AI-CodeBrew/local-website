@@ -14,7 +14,7 @@ export default function CatalogProductNotFound() {
           It may have been renamed or taken down. Everything we stock right now is in the catalog.
         </p>
         <Link
-          href="/catalog"
+          href="/products"
           className="mt-8 inline-flex h-12 items-center rounded-full bg-neutral-900 px-8 text-sm font-semibold text-white hover:bg-primary"
         >
           Browse the catalog

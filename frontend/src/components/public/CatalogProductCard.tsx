@@ -72,7 +72,7 @@ export function CatalogProductCard({ product, eager = false }: { product: Produc
         <h3 className="mt-1 line-clamp-2 min-h-[2.5rem] text-[13px] font-semibold leading-5 text-neutral-900 sm:text-sm">
           {/* Stretched over the whole card, so the photo and text open the product too. */}
           <Link
-            href={`/catalog/${product.slug}`}
+            href={`/products/${product.slug}`}
             className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-primary"
           >
             {product.name}

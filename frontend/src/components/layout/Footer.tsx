@@ -4,8 +4,8 @@ import { COMPANY, POLICY_LINKS } from "@/lib/company";
 import { ChatButton } from "@/components/ChatButton";
 
 const footerLinks = [
-  { label: "How it works", href: "/#how-it-works" },
-  { label: "Register", href: "/apply" },
+  { label: "How it works", href: "/how-it-works" },
+  { label: "Sign up", href: "/apply" },
   { label: "Member login", href: "/login" },
   { label: "FAQs", href: "/faqs" },
 ];

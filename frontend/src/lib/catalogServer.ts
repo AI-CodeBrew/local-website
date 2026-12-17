@@ -1,4 +1,4 @@
-// Server-side loading for the public product page (/catalog/[slug]), so the page,
+// Server-side loading for the public product page (/products/[slug]), so the page,
 // its title and its link preview (WhatsApp, Facebook…) are in the first HTML.
 
 import { cache } from "react";

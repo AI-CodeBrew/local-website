@@ -31,7 +31,7 @@ const PROMISES = [
 ];
 
 /**
- * The public product page (/catalog/[slug]). Anyone can see the price, photos and
+ * The public product page (/products/[slug]). Anyone can see the price, photos and
  * details; ordering sends visitors to sign in first, then to the members' order page
  * with the chosen quantity.
  */
@@ -78,7 +78,7 @@ export default function PublicProduct({ product }: { product: Product }) {
           {/* Starts at the catalogue (the logo leads home): a "Home" crumb would read twice next to the Home category. */}
           <ol className="flex min-w-0 items-center gap-1.5">
             <li className="shrink-0">
-              <Link href="/catalog" className="hover:text-primary">
+              <Link href="/products" className="hover:text-primary">
                 Catalog
               </Link>
             </li>
@@ -209,7 +209,7 @@ export default function PublicProduct({ product }: { product: Product }) {
                       <>
                         You&apos;ll sign in first. New here?{" "}
                         <Link href="/apply" className="font-semibold text-primary hover:underline">
-                          Register free
+                          Sign up
                         </Link>{" "}
                         — it takes about 60 seconds.
                       </>

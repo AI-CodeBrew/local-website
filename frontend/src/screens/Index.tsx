@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
@@ -19,7 +19,9 @@ import {
 import { fetchLandingProducts } from "@/lib/supabase/productsApi";
 import { HeroSearch } from "@/components/HeroSearch";
 import { PortalTour } from "@/components/PortalTour";
-import { catalogHref } from "@/lib/catalog";
+import { CategoryPanels } from "@/components/CategoryPanels";
+import { countCategories, fetchSearchIndex } from "@/lib/productSearch";
+import { isLikelyVideoUrl } from "@/lib/mediaUrl";
 import { ProductMedia } from "@/components/ProductMedia";
 import { SiteFooter } from "@/components/layout/LegalPageShell";
 import type { Product } from "@/data/mockData";
@@ -33,18 +35,6 @@ const marquee = [
   "VERIFIED SELLERS ONLY",
   "CHINA → YOUR DOOR",
   "NO BROADCAST GROUPS",
-];
-
-// `category`: the catalogue category the tile opens ("" = the whole catalogue).
-const categories = [
-  { name: "Electronics", count: 214, category: "Electronics" },
-  { name: "Beauty & Skin", count: 187, category: "Beauty" },
-  { name: "Home & Kitchen", count: 156, category: "Home" },
-  { name: "Fashion & Bags", count: 142, category: "Fashion" },
-  { name: "Footwear", count: 98, category: "" },
-  { name: "Kids & Toys", count: 74, category: "Kids" },
-  { name: "Fitness", count: 61, category: "" },
-  { name: "Content Creator", count: 43, category: "" },
 ];
 
 export default function LandingPage() {
@@ -81,15 +71,15 @@ function Nav() {
           <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
         </Link>
         <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
-          <Link href="/catalog" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
-            Catalog
+          <Link href="/products" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
+            Products
           </Link>
-          <a href="#sourcing" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
+          <Link href="/sourcing" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             Sourcing
-          </a>
-          <a href="#how" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
+          </Link>
+          <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             How it works
-          </a>
+          </Link>
           <a href="#savings" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             Pricing
           </a>
@@ -108,7 +98,7 @@ function Nav() {
             href="/apply"
             className="group inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 whitespace-nowrap px-3.5 py-2.5 sm:px-4 font-mono text-xs font-semibold uppercase tracking-wider sm:tracking-widest text-white shadow-sm shadow-slate-950/20 transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg hover:from-slate-900 hover:via-slate-700 hover:to-slate-600"
           >
-            Register free
+            Sign up
             <ArrowUpRight className="hidden h-3.5 w-3.5 sm:block transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </Link>
         </div>
@@ -169,12 +159,12 @@ function Hero() {
                 href="/apply"
                 className="group inline-flex h-[52px] items-center justify-center gap-2.5 rounded-full bg-primary pl-7 pr-6 font-heading text-[15px] font-bold text-primary-foreground shadow-lg shadow-primary/30 transition hover:bg-accent-hover hover:shadow-primary/40"
               >
-                Register free
+                Sign up
                 <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-[11px] font-semibold">60 sec</span>
                 <ArrowUpRight className="h-4 w-4 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
               </Link>
               <Link
-                href="/catalog"
+                href="/products"
                 className="inline-flex h-[52px] items-center justify-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-7 font-heading text-[15px] font-bold text-white backdrop-blur transition hover:border-white/40 hover:bg-white/10"
               >
                 <LayoutGrid className="h-4 w-4" aria-hidden />
@@ -289,7 +279,7 @@ function TrendingDrop({ products, isLoading }: { products: Product[]; isLoading:
             </h2>
           </div>
           <Link
-            href="/catalog"
+            href="/products"
             className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-mono text-xs uppercase tracking-widest font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition duration-200 hover:bg-accent-hover hover:-translate-y-[0.35px] hover:shadow-md"
           >
             View full catalog
@@ -374,7 +364,7 @@ function LandingDropCard({ product }: { product: Product }) {
         </div>
         <h3 className="font-heading text-xl font-bold">
           {/* Stretched over the card: the whole card opens the product. */}
-          <Link href={`/catalog/${product.slug}`} className="after:absolute after:inset-0 group-hover:text-primary">
+          <Link href={`/products/${product.slug}`} className="after:absolute after:inset-0 group-hover:text-primary">
             {product.name}
           </Link>
         </h3>
@@ -403,35 +393,81 @@ function LandingDropCard({ product }: { product: Product }) {
   );
 }
 
+// Products whose photos look best large, by category. A category that isn't here, or whose
+// product is gone, shows its newest product's photo instead.
+const CATEGORY_COVERS: Record<string, string> = {
+  Home: "royal-heavy-duty-reusable-waterproof-cleaning-gloves-for-kitchen-laundry-4c1c81",
+  Electronics: "adium-portable-inflatable-camping-led-light-strip-usb-powered-outdoor-tent-light-6ae8e7",
+  Kids: "0689-02-baby-feeder-brush-cleaning-set-0018",
+  Beauty: "360-rotating-clear-acrylic-cosmetic-skincare-organizer-tower-5d770e",
+  Fashion: "travel-mini-leather-jewelry-organizer-box-portable-storage-case-for-rings-earrings-necklaces-0ab80d",
+};
+
+/** The categories that have products right now, with their real counts and lowest prices. */
 function Categories() {
+  const section = useRef<HTMLElement>(null);
+  const [near, setNear] = useState(false);
+
+  // Loaded only once the visitor scrolls close to the section, to keep the page light.
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // The same list, under the same key, as the search box above, so it's fetched once for both.
+  const { data, isError } = useQuery({
+    queryKey: ["product-search-index"],
+    queryFn: fetchSearchIndex,
+    enabled: near,
+    staleTime: 5 * 60_000,
+  });
+  const categories = useMemo(() => {
+    if (!data) return null;
+    return countCategories(data).map(c => {
+      const items = data.filter(i => i.category === c.name); // newest first
+      const photos = items.filter(i => i.image && !isLikelyVideoUrl(i.image));
+      const cover = photos.find(i => i.slug === CATEGORY_COVERS[c.name]) ?? photos[0];
+      const prices = items.map(i => i.pricePerPc).filter(price => price > 0);
+      return { ...c, fromPrice: prices.length ? Math.min(...prices) : null, image: cover?.image ?? null };
+    });
+  }, [data]);
+
+  // Nothing to browse, so no section.
+  if (isError || categories?.length === 0) return null;
+
   return (
-    <section className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50">
-      <div className="mx-auto max-w-[1400px] px-6 py-12 md:py-16">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <h2 className="font-heading text-2xl font-bold tracking-tight md:text-3xl">
-            Browse by category
-          </h2>
-          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            1,200+ SKUs · restocked weekly
-          </p>
+    <section ref={section} className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50">
+      <div className="mx-auto max-w-[1400px] px-6 py-14 md:py-20">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 md:mb-10">
+          <div>
+            <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">Ready stock in Pakistan</p>
+            <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl">
+              Browse by category
+            </h2>
+            <p className="mt-2 text-sm text-neutral-600 md:text-base">
+              {data ? `${data.length.toLocaleString("en-US")} products, restocked weekly.` : "Restocked weekly."}
+            </p>
+          </div>
+          <Link
+            href="/products"
+            className="group inline-flex h-11 items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 transition-colors hover:border-primary hover:text-primary"
+          >
+            View all products
+            <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+          </Link>
         </div>
-        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-          {categories.map(c => (
-            <Link
-              key={c.name}
-              href={catalogHref({ category: c.category })}
-              className="group flex items-center justify-between bg-[hsl(24_100%_98%)] p-6 transition hover:bg-primary hover:text-primary-foreground"
-            >
-              <div>
-                <div className="font-heading text-lg font-bold">{c.name}</div>
-                <div className="mt-1 font-mono text-[11px] uppercase tracking-widest text-muted-foreground group-hover:text-primary-foreground/80">
-                  {c.count} SKUs
-                </div>
-              </div>
-              <ArrowUpRight className="h-5 w-5 opacity-40 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-            </Link>
-          ))}
-        </div>
+
+        <CategoryPanels categories={categories} />
       </div>
     </section>
   );
@@ -460,6 +496,13 @@ function Sourcing() {
             <p className="mt-4 max-w-md text-muted-foreground leading-relaxed">
               Our team lives on the ground in Guangzhou, Yiwu and Shenzhen. We scout what&apos;s about to trend, negotiate importer pricing, verify the factory, and land the SKU in Pakistan — so you can order it like a normal e-commerce product.
             </p>
+            <Link
+              href="/sourcing"
+              className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 transition-colors hover:border-primary hover:text-primary"
+            >
+              See how we source
+              <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+            </Link>
           </div>
           <div className="lg:col-span-7">
             <ol className="grid gap-px bg-border sm:grid-cols-2">
@@ -480,7 +523,7 @@ function Sourcing() {
 
 function Process() {
   const steps = [
-    { n: "01", t: "Register in 60 seconds", d: "Email, WhatsApp, and what you sell. No documents, no approval wait." },
+    { n: "01", t: "Sign up in 60 seconds", d: "Email, WhatsApp, and what you sell. No documents, no approval wait." },
     { n: "02", t: "Browse the drop", d: "Live catalog with wholesale pricing, margin math, and stock counters." },
     { n: "03", t: "Order from 30 pcs", d: "Test-lot pricing on every SKU. Reorder in bulk once it moves." },
     { n: "04", t: "Track on WhatsApp", d: "Dispatch inside 48 hours with a live tracking link to your phone." },
@@ -663,7 +706,7 @@ function CTA() {
               href="/apply"
               className="group inline-flex items-center gap-2 rounded-full bg-slate-950 px-6 py-3.5 font-mono text-sm font-semibold uppercase tracking-widest text-white shadow-lg shadow-slate-950/15 transition duration-200 hover:bg-slate-800"
             >
-              Register free
+              Sign up
               <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>

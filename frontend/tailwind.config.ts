@@ -1,6 +1,10 @@
 import type { Config } from "tailwindcss";
 import tailwindcssAnimate from "tailwindcss-animate";
 
+// Headings, prices, labels and body text all share one plain font. To give one of them its own font
+// again, load it in src/app/layout.tsx and change its entry under fontFamily.
+const siteFont = ["var(--font-body)", "DM Sans", "sans-serif"];
+
 export default {
   darkMode: ["class"],
   content: ["./src/**/*.{ts,tsx}"],
@@ -18,9 +22,10 @@ export default {
     },
     extend: {
       fontFamily: {
-        heading: ["var(--font-heading)", "Syne", "sans-serif"],
-        body: ["var(--font-body)", "DM Sans", "sans-serif"],
-        mono: ["var(--font-mono)", "DM Mono", "monospace"],
+        sans: siteFont,
+        heading: siteFont,
+        body: siteFont,
+        mono: siteFont,
       },
       colors: {
         border: "hsl(var(--border))",
