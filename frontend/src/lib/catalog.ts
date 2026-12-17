@@ -1,11 +1,12 @@
-// The public catalogue's filtering, sorting and URL handling. Everything here is
-// plain data in, data out, so the catalogue page and the product page share it.
+// The catalogues' filtering, sorting and URL handling, for the public products page and the
+// members' one. Everything here is plain data in, data out; useCatalogFilters runs it on a page.
 
 import type { Product } from "@/data/mockData";
 import { normalize } from "@/lib/productSearch";
 
 export type SortKey = "newest" | "trending" | "price-asc" | "price-desc" | "margin";
 export type Collection = "" | "new" | "hot";
+export type StockFilter = "" | "in" | "low";
 
 export interface CatalogFilters {
   q: string;
@@ -14,7 +15,7 @@ export interface CatalogFilters {
   /** Price per piece, inclusive. null = no limit. */
   min: number | null;
   max: number | null;
-  inStock: boolean;
+  stock: StockFilter;
   sort: SortKey;
 }
 
@@ -24,7 +25,7 @@ export const DEFAULT_FILTERS: CatalogFilters = {
   collection: "",
   min: null,
   max: null,
-  inStock: false,
+  stock: "",
   sort: "newest",
 };
 
@@ -39,6 +40,11 @@ export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
 export const COLLECTIONS: { value: Exclude<Collection, "">; label: string }[] = [
   { value: "new", label: "New arrivals" },
   { value: "hot", label: "Trending now" },
+];
+
+export const STOCK_OPTIONS: { value: Exclude<StockFilter, "">; label: string }[] = [
+  { value: "in", label: "In stock only" },
+  { value: "low", label: "Low stock" },
 ];
 
 export const PRICE_PRESETS: { label: string; min: number | null; max: number | null }[] = [
@@ -86,7 +92,7 @@ export function orderHref(slug: string, guest: boolean, qty?: number): string {
 
 export function catalogHref(patch: Partial<CatalogFilters> = {}): string {
   const qs = filtersToSearch({ ...DEFAULT_FILTERS, ...patch });
-  return qs ? `/catalog?${qs}` : "/catalog";
+  return qs ? `/products?${qs}` : "/products";
 }
 
 /** "mounting_type" → "Mounting type". */
@@ -104,6 +110,7 @@ function num(v: string | null): number | null {
 export function parseFilters(params: Pick<URLSearchParams, "get">): CatalogFilters {
   const sort = params.get("sort") as SortKey | null;
   const collection = params.get("collection");
+  const stock = params.get("stock");
   let min = num(params.get("min"));
   let max = num(params.get("max"));
   if (min !== null && max !== null && min > max) [min, max] = [max, min];
@@ -113,7 +120,7 @@ export function parseFilters(params: Pick<URLSearchParams, "get">): CatalogFilte
     collection: collection === "new" || collection === "hot" ? collection : "",
     min,
     max,
-    inStock: params.get("stock") === "in",
+    stock: stock === "in" || stock === "low" ? stock : "",
     sort: SORT_OPTIONS.some(o => o.value === sort) ? (sort as SortKey) : "newest",
   };
 }
@@ -125,9 +132,25 @@ export function filtersToSearch(f: CatalogFilters): string {
   if (f.collection) p.set("collection", f.collection);
   if (f.min !== null) p.set("min", String(f.min));
   if (f.max !== null) p.set("max", String(f.max));
-  if (f.inStock) p.set("stock", "in");
+  if (f.stock) p.set("stock", f.stock);
   if (f.sort !== "newest") p.set("sort", f.sort);
   return p.toString();
+}
+
+/** The names filtersToSearch writes. Anything else in the address isn't a filter and is left alone. */
+export const FILTER_PARAMS = ["q", "category", "collection", "min", "max", "stock", "sort"];
+
+/** The search and filters that are on, as removable labels. `reset` is what removing one changes. */
+export function activeChips(f: CatalogFilters): { label: string; reset: Partial<CatalogFilters> }[] {
+  const chips: { label: string; reset: Partial<CatalogFilters> }[] = [];
+  if (f.q) chips.push({ label: `“${f.q}”`, reset: { q: "" } });
+  if (f.category) chips.push({ label: f.category, reset: { category: "" } });
+  const collection = COLLECTIONS.find(c => c.value === f.collection);
+  if (collection) chips.push({ label: collection.label, reset: { collection: "" } });
+  if (f.min !== null || f.max !== null) chips.push({ label: priceLabel(f.min, f.max), reset: { min: null, max: null } });
+  const stock = STOCK_OPTIONS.find(s => s.value === f.stock);
+  if (stock) chips.push({ label: stock.label, reset: { stock: "" } });
+  return chips;
 }
 
 export function priceLabel(min: number | null, max: number | null): string {
@@ -177,6 +200,10 @@ export function searchScores(entries: CatalogEntry[], q: string): Map<string, nu
   return scores;
 }
 
+function matchesStock(p: Product, stock: Exclude<StockFilter, "">): boolean {
+  return stock === "low" ? stockState(p) === "low" : isInStock(p);
+}
+
 type Facet = "category" | "collection" | "price" | "stock";
 
 /** The entries passing every filter, except the one named by `skip` (used to count a facet's options). */
@@ -194,7 +221,7 @@ export function applyFilters(
       if (f.min !== null && p.pricePerPc < f.min) return false;
       if (f.max !== null && p.pricePerPc > f.max) return false;
     }
-    if (skip !== "stock" && f.inStock && !isInStock(p)) return false;
+    if (skip !== "stock" && f.stock && !matchesStock(p, f.stock)) return false;
     return true;
   });
 }
@@ -226,8 +253,10 @@ export interface Facets {
   allCategories: number;
   collections: Record<Exclude<Collection, "">, number>;
   prices: number[];
-  allPrices: number;
-  inStock: number;
+  /** The price of every match for the other filters, whatever its price. */
+  pricePoints: number[];
+  allStock: number;
+  stock: Record<Exclude<StockFilter, "">, number>;
 }
 
 export function computeFacets(
@@ -263,14 +292,18 @@ export function computeFacets(
           e => (r.min === null || e.product.pricePerPc >= r.min) && (r.max === null || e.product.pricePerPc <= r.max),
         ).length,
     ),
-    allPrices: byPrice.length,
-    inStock: byStock.filter(e => isInStock(e.product)).length,
+    pricePoints: byPrice.map(e => e.product.pricePerPc),
+    allStock: byStock.length,
+    stock: {
+      in: byStock.filter(e => matchesStock(e.product, "in")).length,
+      low: byStock.filter(e => matchesStock(e.product, "low")).length,
+    },
   };
 }
 
 /** How many filters (not counting search and sort) are on. */
 export function activeFilterCount(f: CatalogFilters): number {
   return (
-    Number(!!f.category) + Number(!!f.collection) + Number(f.min !== null || f.max !== null) + Number(f.inStock)
+    Number(!!f.category) + Number(!!f.collection) + Number(f.min !== null || f.max !== null) + Number(!!f.stock)
   );
 }

@@ -178,6 +178,25 @@ export default function TermsPage() {
           be copied, reproduced, or used without our prior written consent, except as necessary for your
           own business use of purchased inventory.
         </p>
+        <p className="mt-3">
+          Photo credits for the Sourcing page, cropped from the originals:{" "}
+          <a href="https://commons.wikimedia.org/wiki/File:Yiwu_International_Trade_Mart_-_District_3,_Gate_59.jpg" target="_blank" rel="noopener noreferrer" className="underline">
+            Yiwu
+          </a>{" "}
+          by iamdanw (
+          <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener noreferrer" className="underline">
+            CC BY 2.0
+          </a>
+          ) and{" "}
+          <a href="https://commons.wikimedia.org/wiki/File:Canton_Tower_20241027.jpg" target="_blank" rel="noopener noreferrer" className="underline">
+            Guangzhou
+          </a>{" "}
+          by Tim Wu (
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" className="underline">
+            CC BY-SA 4.0
+          </a>
+          ).
+        </p>
       </section>
 
       <section>

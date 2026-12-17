@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The products pages used to live at /catalog. Old links and search results still lead there.
+  async redirects() {
+    return [{ source: "/catalog/:slug*", destination: "/products/:slug*", permanent: true }];
+  },
   images: {
     formats: ["image/avif", "image/webp"],
     remotePatterns: [

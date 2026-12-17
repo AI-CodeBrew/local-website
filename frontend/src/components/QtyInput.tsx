@@ -2,9 +2,9 @@
 
 import { useState, type ChangeEvent, type FocusEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
+import { MIN_ORDER_QTY } from "@/lib/order";
 
-/** Lowest quantity a member can order of any product. */
-export const MIN_ORDER_QTY = 30;
+export { MIN_ORDER_QTY };
 /** Upper limit, to catch typos like 300000. */
 export const MAX_ORDER_QTY = 99999;
 

@@ -20,5 +20,4 @@ export const POLICY_LINKS = [
   { label: "Refund Policy", href: "/refund-policy" },
   { label: "Shipping Policy", href: "/shipping-policy" },
   { label: "Terms & Conditions", href: "/terms" },
-  { label: "FAQs", href: "/faqs" },
 ] as const;

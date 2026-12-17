@@ -28,7 +28,7 @@ export function FeaturedProductsSection() {
               Trending wholesale picks
             </h2>
             <p className="text-muted-foreground text-lg mt-2 max-w-lg">
-              Hand-picked by our team. Register free to see full catalogue and place orders.
+              Hand-picked by our team. Sign up to see full catalogue and place orders.
             </p>
           </div>
           <Link

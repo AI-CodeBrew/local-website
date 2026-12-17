@@ -10,6 +10,7 @@ import {
 } from "@/lib/supabase/applicationsApi";
 import { memberSignInErrorMessage, WRONG_CREDENTIALS_MESSAGE } from "@/lib/authMessages";
 import { adminSignIn, type AdminSignInResult } from "@/lib/api/adminAuthApi";
+import { isPhoneNumber, phoneSignIn } from "@/lib/api/memberAuthApi";
 import { isCorruptAuthSessionError } from "@/lib/supabase/authErrors";
 import { checkSubscriptionStatus } from "@/lib/api/subscriptionApi";
 import { checkSessionWindow, clearSessionWindow, startSessionWindow } from "@/lib/sessionPolicy";
@@ -21,8 +22,8 @@ interface AuthState {
   isLoggedIn: boolean;
   isAdmin: boolean;
   member: Member | null;
-  /** `remember`: stay signed in after the browser closes (for up to 12 hours). */
-  login: (email: string, password: string, remember?: boolean) => Promise<{ ok: boolean; message?: string }>;
+  /** `identifier`: the member's email or phone number. `remember`: stay signed in after the browser closes (for up to 12 hours). */
+  login: (identifier: string, password: string, remember?: boolean) => Promise<{ ok: boolean; message?: string }>;
   adminLogin: (email: string, password: string, remember?: boolean) => Promise<Omit<AdminSignInResult, "session">>;
   /** Re-load member/admin state from the current Supabase session (e.g. after registration completes). */
   refreshAuth: () => Promise<void>;
@@ -196,12 +197,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [isLoggedIn, isAdmin, endSession]);
 
   const memberSignIn = useCallback(
-    async (email: string, password: string) => {
+    async (identifier: string, password: string) => {
       const supabase = createClient();
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      let result;
+      if (isPhoneNumber(identifier)) {
+        const phone = await phoneSignIn(identifier, password);
+        if (!phone.ok) {
+          return { ok: false, message: phone.wrong ? WRONG_CREDENTIALS_MESSAGE : phone.message };
+        }
+        result = await supabase.auth.setSession(phone.session);
+      } else {
+        result = await supabase.auth.signInWithPassword({
+          email: identifier.trim().toLowerCase(),
+          password,
+        });
+      }
+      const { data, error } = result;
       if (error) {
         return {
           ok: false,
@@ -212,7 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           message:
-            "Please confirm your email using the link we sent you when you registered, then try signing in again.",
+            "Please confirm your email using the link we sent you when you signed up, then try signing in again.",
         };
       }
 
@@ -235,7 +246,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return {
             ok: false,
             message:
-              "We could not find your member profile for this account. Try registering again with the same email, or use a different email if that address is already taken.",
+              "We could not find your member profile for this account. Try signing up again with the same email, or use a different email if that address is already taken.",
           };
         }
         return { ok: false, message: "Your membership is not active. Contact support if you need help." };
@@ -247,8 +258,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    async (email: string, password: string, remember = false) => {
-      if (isAdminEmail(email.trim())) {
+    async (identifier: string, password: string, remember = false) => {
+      if (isAdminEmail(identifier.trim())) {
         // The admin account never signs in here, and the reply must look exactly like a
         // wrong password: this page shouldn't reveal which email is the admin's, or let
         // anyone guess the admin password around the admin login's attempt limit.
@@ -257,7 +268,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       // Set before signing in, so the new session is accepted the moment it arrives.
       startSessionWindow(remember);
-      const result = await memberSignIn(email, password);
+      const result = await memberSignIn(identifier, password);
       if (!result.ok) clearSessionWindow();
       return result;
     },

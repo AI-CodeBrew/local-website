@@ -81,17 +81,6 @@ export interface Application {
   email?: string;
 }
 
-export const categories = [
-  "All",
-  "New this week",
-  "Trending",
-  "Fashion",
-  "Electronics",
-  "Home",
-  "Beauty",
-  "Kids",
-];
-
 export const cities = [
   "Lahore",
   "Karachi",

@@ -112,12 +112,18 @@ export function highlight(text: string, query: string): { text: string; match: b
   return parts;
 }
 
-/** Categories by how many products they have, largest first. */
-export function topCategories(items: { category: string }[], limit = 6): string[] {
+/** Every category with how many products it has, largest first. */
+export function countCategories(items: { category: string }[]): { name: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const i of items) if (i.category) counts.set(i.category, (counts.get(i.category) ?? 0) + 1);
   return [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([name, count]) => ({ name, count }));
+}
+
+/** Categories by how many products they have, largest first. */
+export function topCategories(items: { category: string }[], limit = 6): string[] {
+  return countCategories(items)
     .slice(0, limit)
-    .map(([c]) => c);
+    .map(c => c.name);
 }

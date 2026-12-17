@@ -188,9 +188,9 @@ export function PortalTour() {
             {scene === 6 && <InvoiceScene p={demo} />}
           </div>
         </div>
-      </div>
 
-      <SceneToast key={`toast-${key}`} scene={scene} p={demo} />
+        <SceneToast key={`toast-${key}`} scene={scene} p={demo} />
+      </div>
 
       {/* Scene picker: one bar per scene, the current one filling up */}
       <div className="mt-5 flex gap-1.5">
@@ -617,7 +617,7 @@ function InvoiceScene({ p }: { p: Demo }) {
   );
 }
 
-/** The confirmation that pops up by the window once a scene's action is done. */
+/** The confirmation that pops up inside the window's top corner once a scene's action is done. */
 function SceneToast({ scene, p }: { scene: number; p: Demo }) {
   const profit = p.retail - p.price;
   const toasts: { icon: LucideIcon; title: string; note: string; at: number }[] = [
@@ -632,8 +632,7 @@ function SceneToast({ scene, p }: { scene: number; p: Demo }) {
   const t = toasts[scene];
   return (
     <div
-      aria-hidden
-      className="tour-pop absolute -right-4 top-3 z-10 flex max-w-[250px] items-center gap-2.5 rounded-xl bg-neutral-900/95 py-2.5 pl-2.5 pr-4 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur"
+      className="tour-pop absolute right-2 top-2 z-20 flex max-w-[250px] items-center gap-2.5 rounded-xl bg-neutral-900/95 py-2.5 pl-2.5 pr-4 text-white shadow-2xl ring-1 ring-white/10 backdrop-blur"
       style={timing(t.at)}
     >
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-400">

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Syne, DM_Sans, DM_Mono } from "next/font/google";
+import { DM_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -7,22 +7,12 @@ import { Providers } from "./providers";
 import WhatsAppCommunityModal from "@/components/WhatsAppCommunityModal";
 import { CrispChat } from "@/components/CrispChat";
 
-const fontHeading = Syne({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-heading",
-});
-
+// The one font for the whole site (see fontFamily in tailwind.config.ts). 600 is left out on purpose:
+// semibold text then uses 700, so it stays as bold as it has always looked.
 const fontBody = DM_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: ["400", "500", "700", "800"],
   variable: "--font-body",
-});
-
-const fontMono = DM_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-mono",
 });
 
 export const metadata: Metadata = {
@@ -61,7 +51,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${fontHeading.variable} ${fontBody.variable} ${fontMono.variable} h-full`}
+      className={`${fontBody.variable} h-full`}
     >
       <head>
         <link rel="icon" href="/icon-48x48.png" sizes="48x48" type="image/png" />
