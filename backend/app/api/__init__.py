@@ -23,6 +23,7 @@ def register_blueprints(app: Flask) -> None:
     from .ai_listing import ai_listing_bp
     from .customer_issues import customer_issues_bp
     from .admin_auth import admin_auth_bp
+    from .member_auth import member_auth_bp
 
     app.register_blueprint(health_bp)
     app.register_blueprint(shopify_bp, url_prefix="/api/shopify")
@@ -45,3 +46,4 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(ai_listing_bp, url_prefix="/api/admin")
     app.register_blueprint(customer_issues_bp, url_prefix="/api/admin/customer-issues")
     app.register_blueprint(admin_auth_bp, url_prefix="/api/admin-auth")
+    app.register_blueprint(member_auth_bp, url_prefix="/api/member-auth")

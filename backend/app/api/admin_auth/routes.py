@@ -8,13 +8,13 @@ network address, admin sign-in is locked for that address for LOCK_SECONDS.
 
 import logging
 import math
-import os
 import random
 import time
 
 import requests
 from flask import Blueprint, jsonify, request
 
+from ...core.client_ip import client_ip
 from ...core.config import config
 from ...core.login_limiter import LoginLimiter
 
@@ -27,16 +27,6 @@ limiter = LoginLimiter()
 # The same reply for an unknown email, a wrong password and a non-admin
 # account, so the page never confirms which emails or passwords are real.
 WRONG_CREDENTIALS = "Invalid email or password."
-
-
-def _client_ip() -> str:
-    # Fly's proxy sets Fly-Client-IP itself, so it can be trusted there. Anywhere
-    # else a caller could send the header to look like a new address each time.
-    if os.environ.get("FLY_APP_NAME"):
-        ip = request.headers.get("Fly-Client-IP", "").strip()
-        if ip:
-            return ip
-    return request.remote_addr or "unknown"
 
 
 def _locked(retry_after: int):
@@ -64,7 +54,7 @@ def _failed(key: str):
 @admin_auth_bp.get("/status")
 def status():
     """Lets the login page show a running lock (and its countdown) after a refresh."""
-    key = _client_ip()
+    key = client_ip()
     retry_after = limiter.retry_after(key)
     return jsonify(
         success=True,
@@ -81,7 +71,7 @@ def login():
         logger.error("Admin login is missing ADMIN_EMAIL, SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY")
         return jsonify(success=False, error="Admin login is not available right now."), 503
 
-    key = _client_ip()
+    key = client_ip()
     retry_after = limiter.retry_after(key)
     if retry_after:
         return _locked(retry_after)
