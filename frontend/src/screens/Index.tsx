@@ -1,19 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   CheckCircle2,
+  ChevronRight,
+  Pause,
+  Play,
   LayoutGrid,
-  Zap,
   Truck,
   ShieldCheck,
   Package,
   Sparkles,
-  Globe2,
+  Factory,
+  Ship,
+  Warehouse,
   Quote,
   Phone,
   Minus,
@@ -62,7 +66,7 @@ export default function LandingPage() {
       <Nav />
       <Marquee />
       <Hero />
-      <Sourcing />
+      <Sourcing products={products} />
       <Categories />
       <ProfitChecker />
       <Process products={products} isLoading={isLoading} />
@@ -530,48 +534,184 @@ function Categories() {
   );
 }
 
-function Sourcing() {
-  const items = [
-    { icon: Globe2, t: "Sourced in China", d: "500+ factories vetted across Yiwu, Guangzhou, Shenzhen." },
-    { icon: Sparkles, t: "Curated on trend", d: "We track TikTok, Daraz & IG so you get products before they peak." },
-    { icon: Package, t: "Broken into B2B lots", d: "Container loads split into 30-piece MOQs. Test before you scale." },
-    { icon: Truck, t: "Landed in Pakistan", d: "Duty-paid, quality-checked, in-stock. 48-hour dispatch nationwide." },
-  ];
+/** True once the element has been on screen, for animations that play once. */
+function useSeenOnce<T extends Element>(threshold = 0.3) {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setSeen(true);
+        observer.disconnect();
+      },
+      { threshold },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [threshold]);
+  return [ref, seen] as const;
+}
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+/** The visitor's "reduce motion" setting. Treated as on until the page is running in the browser. */
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    onChange => {
+      const query = window.matchMedia(REDUCED_MOTION);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => true,
+  );
+}
+
+const SOURCING_CITIES = ["Yiwu", "Guangzhou", "Shenzhen"];
+const SOURCING_FACTS = [
+  { icon: Sparkles, t: "Before they trend", d: "We watch TikTok, Daraz and Instagram." },
+  { icon: Package, t: "From 30 pieces", d: "Test small, then order more." },
+  { icon: ShieldCheck, t: "Checked and duty paid", d: "Every product is checked before it ships." },
+  { icon: Truck, t: "Sent in 48 hours", d: "From our stock to any city in Pakistan." },
+];
+// The route from China (left) to Pakistan (right), in the drawing's own units (400 x 70).
+const ROUTE_PATH = "M 8 62 C 120 -10, 280 -10, 392 62";
+
+/** Where the products come from, and that they're already in stock in Pakistan. */
+function Sourcing({ products }: { products: Product[] }) {
+  const [section, seen] = useSeenOnce<HTMLElement>();
+  const reducedMotion = usePrefersReducedMotion();
+  const revealId = useId();
+  // Real catalogue photos stand for the stock waiting in Pakistan.
+  const stock = products.filter(p => p.images[0] && !isLikelyVideoUrl(p.images[0])).slice(0, 3);
+
   return (
-    <section id="sourcing" className="border-b border-border/60 bg-[hsl(0_0%_97%)]/50">
-      <div className="mx-auto max-w-[1400px] px-6 py-10 md:py-14">
-        <div className="grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-5">
-            <div className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">
-              The sourcing layer
-            </div>
-            <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
-              We speak Yiwu.
-              <br />
-              You speak <span className="text-primary">Instagram.</span>
-            </h2>
-            <p className="mt-4 max-w-md text-muted-foreground leading-relaxed">
-              Our team lives on the ground in Guangzhou, Yiwu and Shenzhen. We scout what&apos;s about to trend, negotiate importer pricing, verify the factory, and land the SKU in Pakistan — so you can order it like a normal e-commerce product.
-            </p>
-            <Link
-              href="/sourcing"
-              className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 transition-colors hover:border-primary hover:text-primary"
-            >
+    <section ref={section} id="sourcing" className="border-b border-border/60 bg-[hsl(0_0%_97%)]/50">
+      <div className="mx-auto max-w-[1400px] px-6 py-12 md:py-14">
+        <div className="mx-auto max-w-5xl text-center">
+          <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">How we source</p>
+          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
+            Direct from China. <span className="text-primary">Ready in Pakistan.</span>
+          </h2>
+          <p className="mx-auto mt-3 max-w-2xl text-muted-foreground">
+            Our team in China finds products before they trend and ships them here. You order from our stock.{" "}
+            <Link href="/sourcing" className="group inline-flex items-center gap-0.5 font-semibold text-foreground hover:text-primary">
               See how we source
               <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
             </Link>
+          </p>
+        </div>
+
+        <div className="mt-7 overflow-hidden rounded-2xl border border-[hsl(24_89%_85%)] bg-white shadow-[0_28px_60px_-32px_hsl(var(--primary)/0.45)]">
+          <div className="grid items-center gap-6 p-6 md:grid-cols-[auto_1fr_auto] md:gap-8 md:px-8 md:py-6">
+            <div className={`flex items-center gap-4 ${seen ? "tour-in" : "opacity-0"}`}>
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[hsl(24_100%_95%)] text-primary">
+                <Factory className="h-7 w-7" aria-hidden />
+              </span>
+              <div>
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">China</div>
+                <div className="font-heading text-lg font-bold leading-snug">500+ checked factories</div>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {SOURCING_CITIES.map(city => (
+                    <span
+                      key={city}
+                      className="rounded-full border border-[hsl(24_89%_88%)] bg-[hsl(24_100%_98%)] px-2 py-0.5 text-[11px] font-medium text-neutral-700"
+                    >
+                      {city}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* The route draws itself in, then a ship keeps sailing along it. */}
+            <div aria-hidden className="relative hidden md:block">
+              <span className="absolute left-1/2 top-0 -translate-x-1/2 whitespace-nowrap rounded-full border border-[hsl(24_89%_85%)] bg-white px-3 py-1 text-xs font-medium text-muted-foreground shadow-sm">
+                Checked, packed and shipped by our team
+              </span>
+              <svg viewBox="0 0 400 70" className="mt-7 h-auto w-full overflow-visible">
+                <defs>
+                  <mask id={revealId}>
+                    <path
+                      d={ROUTE_PATH}
+                      fill="none"
+                      stroke="white"
+                      strokeWidth="8"
+                      pathLength={1}
+                      className={seen ? "route-draw" : "opacity-0"}
+                    />
+                  </mask>
+                </defs>
+                <path d={ROUTE_PATH} fill="none" strokeWidth="2" strokeDasharray="5 6" strokeLinecap="round" className="stroke-[hsl(24_89%_88%)]" />
+                <path
+                  d={ROUTE_PATH}
+                  fill="none"
+                  strokeWidth="2.5"
+                  strokeDasharray="5 6"
+                  strokeLinecap="round"
+                  mask={`url(#${revealId})`}
+                  className="stroke-primary"
+                />
+                <circle cx="8" cy="62" r="5" className="fill-primary" />
+                <circle cx="392" cy="62" r="5" className="fill-primary" />
+                {seen && !reducedMotion && (
+                  <g>
+                    <animateMotion dur="8s" repeatCount="indefinite" path={ROUTE_PATH} />
+                    <circle r="14" className="fill-white stroke-[hsl(24_89%_85%)]" strokeWidth="1.5" />
+                    <Ship x={-8} y={-8} size={16} className="text-primary" />
+                  </g>
+                )}
+              </svg>
+            </div>
+
+            <div
+              className={`flex items-center gap-4 md:flex-row-reverse md:text-right ${seen ? "tour-in" : "opacity-0"}`}
+              style={{ "--d": "1.2s" } as CSSProperties}
+            >
+              <div className="flex shrink-0 -space-x-3">
+                {stock.length ? (
+                  stock.map(p => (
+                    <ProductMedia
+                      key={p.id}
+                      src={p.images[0]}
+                      alt=""
+                      loading="lazy"
+                      className="h-14 w-14 rounded-2xl border-2 border-white object-cover shadow-md"
+                    />
+                  ))
+                ) : (
+                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-[hsl(24_100%_95%)] text-primary">
+                    <Warehouse className="h-7 w-7" aria-hidden />
+                  </span>
+                )}
+              </div>
+              <div>
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Pakistan</div>
+                <div className="font-heading text-lg font-bold leading-snug">Ready stock</div>
+                <div className="mt-0.5 text-sm text-muted-foreground">Sent to you in 48 hours</div>
+              </div>
+            </div>
           </div>
-          <div className="lg:col-span-7">
-            <ol className="grid gap-px bg-border sm:grid-cols-2">
-              {items.map(({ icon: Icon, t, d }) => (
-                <li key={t} className="bg-[hsl(0_0%_98%)] p-5">
-                  <Icon className="h-6 w-6 text-primary" />
-                  <div className="mt-3 font-heading text-xl font-bold">{t}</div>
-                  <p className="mt-2 text-sm text-muted-foreground">{d}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
+
+          <ul className="grid border-t border-[hsl(24_89%_90%)] bg-[hsl(24_100%_98%)] sm:grid-cols-2 lg:grid-cols-4">
+            {SOURCING_FACTS.map(({ icon: Icon, t, d }, i) => (
+              <li
+                key={t}
+                className={`flex items-start gap-3 px-6 py-4 md:px-8 ${
+                  i > 0 ? "border-t border-[hsl(24_89%_90%)] sm:border-t-0 lg:border-l" : ""
+                } ${i === 2 ? "sm:border-t lg:border-t-0" : ""} ${i === 3 ? "sm:border-l sm:border-t lg:border-t-0" : ""} ${i === 1 ? "sm:border-l" : ""}`}
+              >
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <div className="font-heading font-bold">{t}</div>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{d}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </section>
@@ -582,24 +722,8 @@ const STEP_LINE_S = 1.6;
 
 /** The four steps from sign-up to delivery, each with a small picture of what the seller sees. */
 function Process({ products, isLoading }: { products: Product[]; isLoading: boolean }) {
-  const section = useRef<HTMLElement>(null);
-  const [seen, setSeen] = useState(false);
-
   // The line and the cards play once, when the section first comes into view.
-  useEffect(() => {
-    const el = section.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        setSeen(true);
-        observer.disconnect();
-      },
-      { threshold: 0.3 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const [section, seen] = useSeenOnce<HTMLElement>();
 
   // A real product from the catalogue for step 2: the one with a photo and the best profit.
   const sample = products
@@ -789,58 +913,100 @@ function TrackVisual() {
   );
 }
 
+// Our own figure for the same stock bought from us instead of the big markets (most sellers: 15–30%).
+const SAVING_RATE = 0.22;
+const SPEND_OPTIONS = [
+  { value: 25_000, label: "Rs 25K" },
+  { value: 50_000, label: "Rs 50K" },
+  { value: 100_000, label: "Rs 1 lakh" },
+  { value: 200_000, label: "Rs 2 lakh" },
+  { value: 500_000, label: "Rs 5 lakh" },
+];
+const MARKET_CHAIN = ["Factory", "Importer", "Wholesaler", "Market shop", "You"];
+const OUR_CHAIN = ["Factory", "The Local Baba", "You"];
+
 function Savings() {
-  const perks: Array<[typeof Zap, string]> = [
-    [Zap, "No middlemen"],
-    [ShieldCheck, "Verified stock"],
-    [Truck, "48h dispatch"],
-  ];
+  const [spend, setSpend] = useState(50_000);
+  const [section, seen] = useSeenOnce<HTMLElement>();
+  const ours = spend * (1 - SAVING_RATE);
+  const saved = spend - ours;
+
   return (
-    <section id="savings" className="border-b border-border/60 bg-[hsl(0_0%_97%)]/50">
-      <div className="mx-auto grid max-w-[1400px] gap-12 px-6 py-14 md:py-20 lg:grid-cols-2">
-        <div>
-          <div className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">
-            Real margin math
+    <section id="savings" ref={section} className="border-b border-border/60 bg-[hsl(0_0%_97%)]/50">
+      <div className="mx-auto max-w-[1400px] px-6 py-14">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-end lg:gap-14">
+          <div className="lg:col-span-6">
+            <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">Pay less</p>
+            <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
+              Same stock.
+              <br />
+              <span className="text-primary">Less money.</span>
+            </h2>
           </div>
-          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
-            See how much
-            <br />
-            you actually save.
-          </h2>
-          <p className="mt-6 max-w-md text-muted-foreground">
-            Our direct-importer model saves most resellers 15–30% per order versus Hall Road, Bolton
-            Market and traditional broadcast wholesalers.
-          </p>
-          <div className="mt-10 flex flex-wrap gap-3">
-            {perks.map(([Icon, label]) => (
-              <span
-                key={label}
-                className="inline-flex items-center gap-2 border border-border px-3 py-2 font-mono text-[11px] uppercase tracking-widest text-muted-foreground"
-              >
-                <Icon className="h-3.5 w-3.5 text-primary" /> {label}
-              </span>
-            ))}
+          <div className="lg:col-span-6">
+            <p className="max-w-lg text-muted-foreground">
+              Most sellers pay 15–30% less than at Hall Road or Bolton Market. How much do you spend on stock in a
+              month?
+            </p>
+            <div role="radiogroup" aria-label="Your monthly spend on stock" className="mt-4 flex flex-wrap gap-2">
+              {SPEND_OPTIONS.map(o => {
+                const on = o.value === spend;
+                return (
+                  <button
+                    key={o.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setSpend(o.value)}
+                    className={`h-10 rounded-full border px-4 text-sm font-semibold tabular-nums transition ${
+                      on
+                        ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/25"
+                        : "border-border bg-white text-foreground hover:border-[hsl(24_89%_80%)] hover:text-primary"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-        <div className="border border-[hsl(24_89%_85%)] bg-[hsl(24_100%_97%)] p-8 md:p-10">
-          <div className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-            Monthly order value
+
+        <div className="mt-8 overflow-hidden rounded-2xl border border-[hsl(24_89%_85%)] bg-white shadow-[0_28px_60px_-32px_hsl(var(--primary)/0.45)]">
+          <div className="space-y-6 p-6 sm:p-8">
+            <PriceRoute title="At the market" chain={MARKET_CHAIN} amount={spend} share={1} seen={seen} />
+            <PriceRoute
+              title="With The Local Baba"
+              chain={OUR_CHAIN}
+              amount={ours}
+              share={1 - SAVING_RATE}
+              seen={seen}
+              ours
+            />
           </div>
-          <div className="mt-2 font-heading text-5xl font-bold">Rs 50,000</div>
-          <div className="mt-10 space-y-6">
-            <Bar label="Typical market cost" amount="Rs 50,000" width="100%" tone="muted" />
-            <Bar label="Your cost with LocalBaba" amount="Rs 39,000" width="78%" tone="primary" />
-          </div>
-          <div className="mt-10 border-t border-[hsl(24_89%_85%)] pt-6">
-            <div className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-              You save
+
+          <div className="flex flex-col gap-4 border-t border-[hsl(24_89%_88%)] bg-[hsl(24_100%_97%)] px-6 py-5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-8 sm:px-8">
+            <div aria-live="polite">
+              <div className="text-sm text-muted-foreground">You save</div>
+              <div key={spend} className="tour-pop font-heading text-3xl font-bold tabular-nums tracking-tight text-primary md:text-4xl">
+                {rs(saved)}
+                <span className="ml-2 text-base font-semibold text-foreground">a month</span>
+              </div>
             </div>
-            <div className="mt-2 font-heading text-4xl font-bold text-primary md:text-5xl">
-              Rs 11,000 / month
+            <div className="sm:border-l sm:border-[hsl(24_89%_85%)] sm:pl-8">
+              <div className="text-sm text-muted-foreground">In a year</div>
+              <div className="font-heading text-2xl font-bold tabular-nums tracking-tight text-foreground">{rs(saved * 12)}</div>
             </div>
-            <div className="mt-1 font-mono text-xs text-muted-foreground">
-              Rs 132,000 per year · 22% average
-            </div>
+            <p className="text-xs text-muted-foreground sm:ml-auto sm:max-w-[15rem]">
+              Based on our 22% average. Your saving depends on what you buy.
+            </p>
+            <Link
+              href="/products"
+              className="group inline-flex h-11 items-center justify-center gap-2 rounded-full bg-foreground px-5 font-heading text-sm font-bold text-background transition hover:bg-foreground/85"
+            >
+              See our prices
+              <ArrowUpRight className="h-4 w-4 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+            </Link>
           </div>
         </div>
       </div>
@@ -848,28 +1014,73 @@ function Savings() {
   );
 }
 
-function Bar({
-  label,
+/** One way stock reaches the seller: who it passes through, and what it costs at the end. */
+function PriceRoute({
+  title,
+  chain,
   amount,
-  width,
-  tone,
+  share,
+  seen,
+  ours = false,
 }: {
-  label: string;
-  amount: string;
-  width: string;
-  tone: "muted" | "primary";
+  title: string;
+  chain: string[];
+  amount: number;
+  share: number;
+  seen: boolean;
+  ours?: boolean;
 }) {
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between font-mono text-xs">
-        <span className="uppercase tracking-widest text-muted-foreground">{label}</span>
-        <span className="text-foreground">{amount}</span>
+    <div className="grid gap-3 md:grid-cols-[minmax(0,29rem)_1fr] md:items-center md:gap-8">
+      <div>
+        <div className="font-heading font-bold text-foreground">{title}</div>
+        <ol className="mt-2 flex flex-wrap items-center gap-1" aria-label={`${title}: ${chain.join(", then ")}`}>
+          {chain.map((step, i) => (
+            <li key={step} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden />}
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                  ours && step === "The Local Baba"
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : step === "You"
+                      ? "border-foreground/15 bg-foreground/5 text-foreground"
+                      : "border-border bg-white text-muted-foreground"
+                }`}
+              >
+                {step}
+              </span>
+            </li>
+          ))}
+        </ol>
       </div>
-      <div className="h-3 border border-border bg-background">
+
+      <div className="flex items-center gap-4">
+        <div className="relative h-9 flex-1 overflow-hidden rounded-lg bg-[hsl(0_0%_96%)]">
+          <div
+            className={`h-full rounded-lg transition-[width] duration-1000 ease-out motion-reduce:transition-none ${
+              ours ? "bg-primary" : "bg-[hsl(0_0%_78%)]"
+            }`}
+            style={{ width: seen ? `${share * 100}%` : "0%" }}
+          />
+          {ours && (
+            <div
+              className={`absolute inset-y-0 right-0 grid place-items-center rounded-lg border-2 border-dashed border-[hsl(24_89%_70%)] text-xs font-bold text-[hsl(22_80%_36%)] transition-opacity delay-700 duration-500 ${
+                seen ? "opacity-100" : "opacity-0"
+              }`}
+              style={{ width: `${(1 - share) * 100}%` }}
+            >
+              <span className="hidden sm:inline">−{Math.round((1 - share) * 100)}%</span>
+            </div>
+          )}
+        </div>
         <div
-          className={tone === "primary" ? "h-full bg-primary" : "h-full bg-muted-foreground/40"}
-          style={{ width }}
-        />
+          key={amount}
+          className={`tour-pop w-28 shrink-0 text-right font-heading text-lg font-bold tabular-nums sm:text-xl ${
+            ours ? "text-primary" : "text-foreground"
+          }`}
+        >
+          {rs(amount)}
+        </div>
       </div>
     </div>
   );
@@ -916,11 +1127,12 @@ function Testimonials() {
   const [active, setActive] = useState(0);
   const [replay, setReplay] = useState(0);
   const [onScreen, setOnScreen] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [stopped, setStopped] = useState(false);
 
-  // The stories move on by themselves only while the section is in view and nobody is reading
-  // one (pointer over it, or keyboard focus in it). With reduced motion they don't move at all.
+  // The stories move on by themselves while the section is in view, also with the pointer over
+  // them. They stop when the visitor presses pause or moves keyboard focus into them, and with
+  // reduced motion they don't move at all.
   useEffect(() => {
     const el = section.current;
     if (!el) return;
@@ -930,7 +1142,7 @@ function Testimonials() {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const paused = !onScreen || hovered || focused;
+  const paused = !onScreen || focused || stopped;
 
   const show = (i: number) => {
     setActive(i);
@@ -942,8 +1154,6 @@ function Testimonials() {
     <section
       ref={section}
       className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50"
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
       onFocus={e => setFocused(e.target.matches(":focus-visible"))}
       onBlur={e => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
@@ -984,8 +1194,18 @@ function Testimonials() {
                   {story.role} · {story.city}
                 </span>
               </span>
-              <span className="ml-auto font-mono text-xs text-muted-foreground" aria-hidden>
-                0{active + 1} / 0{STORIES.length}
+              <span className="ml-auto flex shrink-0 items-center gap-3">
+                <span className="font-mono text-xs text-muted-foreground" aria-hidden>
+                  0{active + 1} / 0{STORIES.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStopped(s => !s)}
+                  aria-label={stopped ? "Play stories" : "Pause stories"}
+                  className="grid h-8 w-8 place-items-center rounded-full border border-[hsl(24_89%_85%)] text-primary transition hover:bg-[hsl(24_100%_96%)]"
+                >
+                  {stopped ? <Play className="h-3.5 w-3.5 fill-current" aria-hidden /> : <Pause className="h-3.5 w-3.5 fill-current" aria-hidden />}
+                </button>
               </span>
             </figcaption>
           </div>

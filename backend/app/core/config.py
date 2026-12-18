@@ -22,12 +22,15 @@ class Config:
     SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-    # Tried in order for AI listing copy. Google retires models: change this list, not the code.
+    # Tried in order for AI listing copy. A lite model first: it writes a good listing in seconds and
+    # stays up when the bigger models are overloaded. Google retires models: change this list, not the code.
     GEMINI_MODELS = _split_csv(
-        os.environ.get("GEMINI_MODELS", "gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest")
+        os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-flash-lite-latest,gemini-3.6-flash")
     )
     # Admin "Generate more with AI" product photos (OpenAI image API).
     OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+    # Writes the AI listing when Gemini doesn't answer (OpenAI's lowest-cost model, Dec 2026).
+    OPENAI_TEXT_MODEL = os.environ.get("OPENAI_TEXT_MODEL", "gpt-6-luna")
     OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
     OPENAI_IMAGE_QUALITY = os.environ.get("OPENAI_IMAGE_QUALITY", "high")
     OPENAI_IMAGE_SIZE = os.environ.get("OPENAI_IMAGE_SIZE", "1024x1024")

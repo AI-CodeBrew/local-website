@@ -46,7 +46,9 @@ def generate_listing():
     if len(original_bytes) > MAX_IMAGE_BYTES:
         return jsonify(error="Image must be 10MB or smaller"), 400
 
-    base64_data = base64.b64encode(original_bytes).decode("ascii")
+    # The AI only needs to see the product: a smaller copy is faster and cheaper to send.
+    ai_bytes, ai_mime = service.shrink_reference(original_bytes, mime_type)
+    base64_data = base64.b64encode(ai_bytes).decode("ascii")
     ext = service.extension_for_mime(mime_type)
     folder = f"{g.user['id']}/ai-listings/{uuid.uuid4().hex}"
 
@@ -59,9 +61,20 @@ def generate_listing():
 
     def run_listing():
         try:
-            return {"ok": True, "listing": service.generate_listing_copy(gemini_key, mime_type, base64_data, product_details, config.GEMINI_MODELS)}
+            return {"ok": True, "listing": service.generate_listing_copy(gemini_key, ai_mime, base64_data, product_details, config.GEMINI_MODELS)}
+        except Exception as gemini_exc:  # noqa: BLE001 - surfaced to the client as listingError
+            gemini_error = str(gemini_exc) or "Listing failed"
+        if not config.OPENAI_API_KEY:
+            return {"ok": False, "error": gemini_error}
+        # Gemini is busy or failed: OpenAI writes the listing instead.
+        try:
+            listing = service.generate_listing_copy_openai(
+                config.OPENAI_API_KEY, config.OPENAI_TEXT_MODEL, ai_mime, base64_data, product_details
+            )
+            print(f"AI listing written by OpenAI {config.OPENAI_TEXT_MODEL}; Gemini failed: {gemini_error[:120]}", flush=True)
+            return {"ok": True, "listing": listing}
         except Exception as exc:  # noqa: BLE001 - surfaced to the client as listingError
-            return {"ok": False, "error": str(exc) or "Listing failed"}
+            return {"ok": False, "error": f"{gemini_error} OpenAI also failed: {exc}"}
 
     def run_serp():
         try:
