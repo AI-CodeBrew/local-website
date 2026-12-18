@@ -6,3 +6,4 @@ PyJWT[crypto]==2.10.1
 certifi>=2024.2.2
 python-dotenv==1.0.1
 requests==2.32.3
+Pillow==13.0.0

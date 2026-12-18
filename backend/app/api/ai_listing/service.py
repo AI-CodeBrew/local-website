@@ -1,9 +1,17 @@
+import base64
 import json
+import time
+from io import BytesIO
 
 import requests
+from PIL import Image, ImageOps
 
-GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest", "gemini-2.0-flash"]
 GEMINI_TIMEOUT_SECONDS = 45
+# All Gemini tries together stop after this, so the listing step answers well inside gunicorn's
+# 120s worker timeout and the admin page's 150s wait, even when Gemini is overloaded.
+GEMINI_BUDGET_SECONDS = 80
+# Errors that mean "this model won't answer now": go straight to the next model.
+_MODEL_UNAVAILABLE = ("high demand", "overloaded", "unavailable", "no longer available", "not found", "quota", "rate limit")
 SERP_TIMEOUT_SECONDS = 45
 
 _LISTING_KEYS = {"title", "description", "category", "tags", "key_features", "suggested_attributes"}
@@ -102,13 +110,13 @@ def empty_listing() -> dict:
     return {"title": "", "description": "", "category": "", "tags": [], "key_features": [], "suggested_attributes": {}}
 
 
-def _call_gemini(api_key: str, model: str, parts: list[dict], use_json_mime: bool) -> dict:
+def _call_gemini(api_key: str, model: str, parts: list[dict], use_json_mime: bool, timeout: float = GEMINI_TIMEOUT_SECONDS) -> dict:
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     body = {"contents": [{"role": "user", "parts": parts}]}
     if use_json_mime:
         body["generationConfig"] = {"responseMimeType": "application/json"}
 
-    res = requests.post(url, params={"key": api_key}, json=body, timeout=GEMINI_TIMEOUT_SECONDS)
+    res = requests.post(url, params={"key": api_key}, json=body, timeout=timeout)
     try:
         payload = res.json()
     except ValueError:
@@ -123,7 +131,7 @@ def _call_gemini(api_key: str, model: str, parts: list[dict], use_json_mime: boo
         raise ValueError(str(exc) or "Gemini returned invalid listing JSON")
 
 
-def generate_listing_copy(api_key: str, mime_type: str, base64_data: str, product_details: str) -> dict:
+def generate_listing_copy(api_key: str, mime_type: str, base64_data: str, product_details: str, models: list[str]) -> dict:
     details = product_details.strip()
     if not details:
         raise ValueError("Product details are required")
@@ -131,24 +139,39 @@ def generate_listing_copy(api_key: str, mime_type: str, base64_data: str, produc
     prompt = _build_listing_prompt(details)
     with_image_parts = [{"inlineData": {"mimeType": mime_type, "data": base64_data}}, {"text": prompt}]
     text_only_parts = [{"text": prompt}]
+    # Per model: with the photo as JSON, then without forcing JSON, then text only.
+    variants = [(with_image_parts, True), (with_image_parts, False), (text_only_parts, True)]
 
-    attempts = []
-    for model in GEMINI_MODELS:
-        attempts.append((model, with_image_parts, True))
-        attempts.append((model, with_image_parts, False))
-        attempts.append((model, text_only_parts, True))
-
+    deadline = time.monotonic() + GEMINI_BUDGET_SECONDS
     errors: list[str] = []
-    for model, parts, use_json_mime in attempts:
-        try:
-            listing = _call_gemini(api_key, model, parts, use_json_mime)
-            if not listing["title"] and not listing["description"]:
-                raise ValueError("Parsed listing was empty")
-            return listing
-        except (ValueError, requests.RequestException) as exc:
-            errors.append(f"{model}: {exc}")
+    busy = False
+    for model in models:
+        for parts, use_json_mime in variants:
+            remaining = deadline - time.monotonic()
+            if remaining < 5:
+                break
+            try:
+                listing = _call_gemini(api_key, model, parts, use_json_mime, timeout=min(GEMINI_TIMEOUT_SECONDS, remaining))
+                if not listing["title"] and not listing["description"]:
+                    raise ValueError("Parsed listing was empty")
+                return listing
+            except requests.RequestException as exc:
+                # Timed out or no connection: this model won't do better on a second try.
+                errors.append(f"{model}: {exc}")
+                busy = True
+                break
+            except ValueError as exc:
+                errors.append(f"{model}: {exc}")
+                if any(marker in str(exc).lower() for marker in _MODEL_UNAVAILABLE):
+                    busy = busy or "high demand" in str(exc).lower() or "overloaded" in str(exc).lower()
+                    break
 
-    raise ValueError(errors[0] if errors else "Gemini listing failed")
+    if busy or not errors:
+        raise ValueError(
+            "Gemini is busy right now and didn't answer in time. The images are ready: write the title and "
+            "description yourself, or start over in a few minutes."
+        )
+    raise ValueError(errors[0])
 
 
 def _pick_image_url(match: dict) -> str | None:
@@ -187,3 +210,151 @@ def find_similar_images(api_key: str, image_url: str, limit: int = 10) -> list[d
         if len(out) >= limit:
             break
     return out
+
+
+# --- AI product photos (admin) ----------------------------------------------------------------
+# New product photos made by OpenAI's image model from one reference photo of the product.
+
+OPENAI_IMAGE_TIMEOUT_SECONDS = 240
+REFERENCE_TIMEOUT_SECONDS = 25
+MAX_REFERENCE_BYTES = 10 * 1024 * 1024
+# The new photo is 1024px, so a bigger reference only adds input tokens (cost), not detail.
+REFERENCE_MAX_SIDE = 1024
+# OpenAI's Standard prices for GPT Image 2.x, US$ per 1M tokens
+# (https://developers.openai.com/api/docs/pricing, checked Dec 2026). Used only to log an estimate.
+PRICE_PER_M_TOKENS = {"image_in": 8.0, "text_in": 5.0, "image_out": 30.0}
+# What the model is told about each kind of shot. The admin's "style" picks from these.
+IMAGE_SHOTS = {
+    "studio": "Studio shot on a pure white background, front view, soft even lighting, the product centred and "
+    "filling most of the frame, with a soft natural shadow under it.",
+    "angle": "Three-quarter angle view on a light neutral background, soft studio lighting and a gentle shadow, "
+    "showing the product's depth and shape.",
+    "lifestyle": "Lifestyle photo of the product in use in a clean, realistic setting that suits what it is "
+    "(for example a tidy home, kitchen, desk or outdoors), in natural daylight. Keep the product the clear focus.",
+    "detail": "Close-up detail shot that shows the material, texture and build quality, on a clean background "
+    "with shallow depth of field.",
+    "flatlay": "Top-down flat-lay on a clean light surface, with a few simple props that fit the product and "
+    "never cover it.",
+    "pastel": "Premium e-commerce shot on a soft pastel background with gentle shadows and modern, minimal styling.",
+}
+
+
+def download_image(url: str) -> tuple[bytes, str]:
+    """Fetches the reference image the admin picked (their upload on Bunny, or a found image)."""
+    res = requests.get(
+        url,
+        timeout=REFERENCE_TIMEOUT_SECONDS,
+        headers={"User-Agent": "LocalBabaAdmin/1.0"},
+        allow_redirects=True,
+    )
+    if not res.ok:
+        raise ValueError(f"download failed ({res.status_code})")
+    content_type = (res.headers.get("content-type") or "image/jpeg").split(";")[0].strip().lower()
+    if not content_type.startswith("image/"):
+        raise ValueError("the link is not an image")
+    if len(res.content) > MAX_REFERENCE_BYTES:
+        raise ValueError("the image is larger than 10MB")
+    return res.content, content_type
+
+
+def shrink_reference(data: bytes, content_type: str) -> tuple[bytes, str]:
+    """The reference at most 1024px on its longest side, as JPEG on white. Unreadable: unchanged."""
+    try:
+        with Image.open(BytesIO(data)) as opened:
+            image = ImageOps.exif_transpose(opened)
+            if image.mode in ("RGBA", "LA", "P"):
+                image = image.convert("RGBA")
+                flat = Image.new("RGB", image.size, (255, 255, 255))
+                flat.paste(image, mask=image.getchannel("A"))
+                image = flat
+            else:
+                image = image.convert("RGB")
+            image.thumbnail((REFERENCE_MAX_SIDE, REFERENCE_MAX_SIDE), Image.LANCZOS)
+            out = BytesIO()
+            image.save(out, "JPEG", quality=90)
+            return out.getvalue(), "image/jpeg"
+    except Exception:  # noqa: BLE001 - OpenAI can still take the original
+        return data, content_type
+
+
+def estimate_cost_usd(usage) -> float | None:
+    """Rough US$ cost of one image from the token counts OpenAI returns with it."""
+    if not isinstance(usage, dict):
+        return None
+    details = usage.get("input_tokens_details") or {}
+    image_in = details.get("image_tokens")
+    text_in = details.get("text_tokens")
+    if image_in is None and text_in is None:
+        # No split given: price all input at the higher (image) rate.
+        image_in, text_in = usage.get("input_tokens") or 0, 0
+    out = usage.get("output_tokens") or 0
+    cost = (
+        (image_in or 0) * PRICE_PER_M_TOKENS["image_in"]
+        + (text_in or 0) * PRICE_PER_M_TOKENS["text_in"]
+        + out * PRICE_PER_M_TOKENS["image_out"]
+    ) / 1_000_000
+    return round(cost, 4)
+
+
+def build_image_prompt(product_name: str, shot: str, notes: str) -> str:
+    lines = [
+        "Create a new, high-quality, photorealistic e-commerce photo of the exact product shown in the reference image.",
+    ]
+    if product_name:
+        lines.append(f"The product is: {product_name}.")
+    lines += [
+        "Keep the product identical to the reference: same shape, proportions, colours, materials, parts, and any "
+        "printing that is on the product itself. Do not add, remove or change any feature of the product.",
+        IMAGE_SHOTS.get(shot, IMAGE_SHOTS["studio"]),
+        "Sharp focus, professional lighting, true-to-life colours. The new photo has no text overlays, watermarks, "
+        "price tags, stickers, borders or collage layout.",
+    ]
+    if notes:
+        lines.append(f"Extra instructions from the shop: {notes}")
+    return "\n".join(lines)
+
+
+def generate_product_image(
+    api_key: str,
+    *,
+    model: str,
+    quality: str,
+    size: str,
+    reference: bytes,
+    reference_type: str,
+    product_name: str,
+    shot: str,
+    notes: str,
+) -> tuple[bytes, dict]:
+    """One new product photo, as WebP bytes, and OpenAI's token usage for it."""
+    data_url = f"data:{reference_type};base64,{base64.b64encode(reference).decode('ascii')}"
+    body = {
+        "model": model,
+        "prompt": build_image_prompt(product_name, shot, notes),
+        "images": [{"image_url": data_url}],
+        "n": 1,
+        "size": size,
+        "quality": quality,
+        "output_format": "webp",
+        "output_compression": 90,
+    }
+    res = requests.post(
+        "https://api.openai.com/v1/images/edits",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=body,
+        timeout=OPENAI_IMAGE_TIMEOUT_SECONDS,
+    )
+    try:
+        payload = res.json()
+    except ValueError:
+        raise ValueError(f"OpenAI failed ({res.status_code}): {res.text[:240]}")
+    if not res.ok:
+        message = (payload.get("error") or {}).get("message") if isinstance(payload, dict) else None
+        raise ValueError(message or f"OpenAI failed ({res.status_code})")
+
+    items = payload.get("data") or []
+    b64 = items[0].get("b64_json") if items and isinstance(items[0], dict) else None
+    if not b64:
+        raise ValueError("OpenAI returned no image")
+    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    return base64.b64decode(b64), usage

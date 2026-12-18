@@ -10,4 +10,4 @@ COPY . .
 ENV PORT=8080
 EXPOSE 8080
 
-CMD ["sh", "-c", "gunicorn wsgi:app --timeout 120 -b 0.0.0.0:${PORT}"]
+CMD ["sh", "-c", "gunicorn wsgi:app --workers 1 --threads 8 --timeout 120 -b 0.0.0.0:${PORT}"]

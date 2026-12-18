@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Sparkles, Upload } from "lucide-react";
+import { Check, Loader2, RotateCcw, Sparkles, Upload, Wand2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -28,6 +28,14 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+// The browser says only "Failed to fetch" when the server can't be reached or drops the request.
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof TypeError && /fetch|network/i.test(e.message)) {
+    return "Could not reach the server, or it stopped responding. Try again in a minute.";
+  }
+  return e instanceof Error && e.message ? e.message : fallback;
+}
+
 const PRODUCT_CATEGORIES = ["Fashion", "Electronics", "Home", "Beauty", "Kids"];
 const TAG_OPTIONS: Product["tags"][number][] = ["new", "hot", "featured", "low_stock"];
 
@@ -47,12 +55,71 @@ type GenerateResponse = {
   error?: string;
 };
 
+// Kinds of AI photo the backend knows (IMAGE_SHOTS in backend/app/api/ai_listing/service.py).
+type Shot = "studio" | "angle" | "lifestyle" | "detail" | "flatlay" | "pastel";
+const MIXED_SHOTS: Shot[] = ["studio", "angle", "lifestyle", "detail", "flatlay", "pastel"];
+const SHOT_LABELS: Record<Shot, string> = {
+  studio: "White background",
+  angle: "Angle view",
+  lifestyle: "Lifestyle",
+  detail: "Close-up",
+  flatlay: "Flat lay",
+  pastel: "Pastel background",
+};
+const AI_STYLES: { value: "mixed" | Shot; label: string }[] = [
+  { value: "mixed", label: "Mixed shots" },
+  { value: "studio", label: "White background" },
+  { value: "lifestyle", label: "Lifestyle (in use)" },
+  { value: "detail", label: "Close-up details" },
+  { value: "pastel", label: "Pastel background" },
+];
+const AI_MAX_IMAGES = 8;
+// Images made at the same time; more than this tends to hit OpenAI's per-minute limit.
+const AI_CONCURRENCY = 3;
+
+type AiJob = { referenceUrl: string; productName: string; notes: string; shot: Shot };
+
 type ImageSlot = {
   id: string;
   url: string;
   keep: boolean;
   isOriginal?: boolean;
+  /** Set on photos made with AI; kept so a failed one can be retried. */
+  ai?: AiJob;
+  status?: "pending" | "failed";
+  error?: string;
+  /** OpenAI's cost for this AI photo, estimated by the backend from its token counts. */
+  costUsd?: number | null;
 };
+
+async function requestAiImage(job: AiJob, signal: AbortSignal): Promise<{ url: string; costUsd?: number | null }> {
+  const headers = await authHeaders();
+  const res = await fetch(`${BACKEND_URL}/api/admin/generate-image`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(job),
+    signal,
+  });
+  // The backend sends spaces while it works, then the JSON.
+  const text = await res.text();
+  let body: { url?: string; costUsd?: number | null; error?: string } = {};
+  try {
+    body = JSON.parse(text.trim() || "{}");
+  } catch {
+    // Not JSON: fall through to the generic error.
+  }
+  if (!res.ok || !body.url) throw new Error(body.error || `Image generation failed (${res.status})`);
+  return { url: body.url, costUsd: body.costUsd };
+}
+
+/** Runs the tasks, at most `limit` at a time. */
+async function runLimited(tasks: (() => Promise<void>)[], limit: number) {
+  let next = 0;
+  const lanes = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (next < tasks.length) await tasks[next++]();
+  });
+  await Promise.all(lanes);
+}
 
 type ReviewState = {
   images: ImageSlot[];
@@ -175,8 +242,18 @@ export function AddProductByAI({
   const [review, setReview] = useState<ReviewState>(emptyReview);
   const [saving, setSaving] = useState(false);
   const [genNote, setGenNote] = useState<string | null>(null);
+  const [referenceId, setReferenceId] = useState<string | null>(null);
+  const [aiCount, setAiCount] = useState(4);
+  const [aiStyle, setAiStyle] = useState<(typeof AI_STYLES)[number]["value"]>("mixed");
+  const [aiNotes, setAiNotes] = useState("");
+  // Requests for AI photos still running, stopped if the dialog closes.
+  const aiRequests = useRef(new Set<AbortController>());
 
   const reset = useCallback(() => {
+    aiRequests.current.forEach(c => c.abort());
+    aiRequests.current.clear();
+    setReferenceId(null);
+    setAiNotes("");
     setStep("upload");
     setFile(null);
     setProductDetails("");
@@ -219,7 +296,61 @@ export function AddProductByAI({
   }, [step]);
 
   const canGenerate = Boolean(file) && productDetails.trim().length >= 8 && step === "upload";
-  const keptCount = review.images.filter(img => img.keep).length;
+  const ready = (img: ImageSlot) => Boolean(img.url) && !img.status;
+  const keptCount = review.images.filter(img => img.keep && ready(img)).length;
+  const aiPending = review.images.filter(img => img.status === "pending").length;
+  const reference = review.images.find(img => img.id === referenceId && ready(img));
+  const aiMade = review.images.filter(img => img.ai && ready(img));
+  const aiCostUsd = aiMade.reduce((sum, img) => sum + (img.costUsd ?? 0), 0);
+
+  const updateSlot = (id: string, patch: Partial<ImageSlot>) =>
+    setReview(r => ({ ...r, images: r.images.map(img => (img.id === id ? { ...img, ...patch } : img)) }));
+
+  const makeAiImage = async (id: string, job: AiJob) => {
+    updateSlot(id, { status: "pending", error: undefined });
+    const controller = new AbortController();
+    aiRequests.current.add(controller);
+    // Generous: high-quality images usually take about a minute.
+    const timeoutId = window.setTimeout(() => controller.abort(), 300_000);
+    try {
+      const { url, costUsd } = await requestAiImage(job, controller.signal);
+      updateSlot(id, { url, costUsd, status: undefined, keep: true });
+    } catch (e) {
+      if (controller.signal.aborted && !aiRequests.current.has(controller)) return; // dialog closed
+      const message =
+        e instanceof DOMException && e.name === "AbortError"
+          ? "Timed out after 5 minutes"
+          : errorMessage(e, "Image generation failed");
+      updateSlot(id, { status: "failed", error: message });
+    } finally {
+      window.clearTimeout(timeoutId);
+      aiRequests.current.delete(controller);
+    }
+  };
+
+  const generateMore = async () => {
+    if (!reference) {
+      toast.error("Pick a reference image first");
+      return;
+    }
+    const slots: ImageSlot[] = Array.from({ length: aiCount }, (_, i) => ({
+      id: crypto.randomUUID(),
+      url: "",
+      keep: false,
+      status: "pending",
+      ai: {
+        referenceUrl: reference.url,
+        productName: review.title.trim(),
+        notes: aiNotes.trim(),
+        shot: aiStyle === "mixed" ? MIXED_SHOTS[i % MIXED_SHOTS.length] : aiStyle,
+      },
+    }));
+    setReview(r => ({ ...r, images: [...r.images, ...slots] }));
+    await runLimited(
+      slots.map(slot => () => makeAiImage(slot.id, slot.ai!)),
+      AI_CONCURRENCY,
+    );
+  };
 
   const onPickFile = (next: File | null) => {
     if (!next) {
@@ -309,6 +440,7 @@ export function AddProductByAI({
         value: String(value),
       }));
 
+      setReferenceId(slots[0].id);
       setReview({
         images: slots,
         title: body.title?.trim() || "",
@@ -325,7 +457,7 @@ export function AddProductByAI({
       });
       setStep("review");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Generation failed");
+      toast.error(errorMessage(e, "Generation failed"));
       setStep("upload");
     }
   };
@@ -344,7 +476,11 @@ export function AddProductByAI({
       toast.error("Title is required");
       return;
     }
-    const selected = review.images.filter(img => img.keep).map(img => img.url);
+    if (aiPending) {
+      toast.error("Wait for the AI images to finish");
+      return;
+    }
+    const selected = review.images.filter(img => img.keep && ready(img)).map(img => img.url);
     if (!selected.length) {
       toast.error("Select at least one image");
       return;
@@ -444,7 +580,8 @@ export function AddProductByAI({
           </DialogTitle>
           <DialogDescription>
             Upload a product photo and write what the product is. We find similar images via SerpAPI and Gemini writes
-            the title &amp; description from your details. Select images — they&apos;re saved to Bunny when you publish.
+            the title &amp; description from your details. You can also make more photos with AI from any image. Select
+            images — they&apos;re saved to Bunny when you publish.
           </DialogDescription>
         </DialogHeader>
 
@@ -529,44 +666,191 @@ export function AddProductByAI({
                 <p className="text-xs text-muted-foreground">Selected {keptCount}</p>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {review.images.map((img, index) => (
-                  <button
-                    key={img.id}
-                    type="button"
-                    className={cn(
-                      "relative rounded-lg border overflow-hidden bg-muted/30 aspect-square transition text-left",
-                      img.keep ? "border-primary ring-2 ring-primary/30" : "border-border opacity-50",
-                    )}
-                    onClick={() =>
-                      setReview(r => ({
-                        ...r,
-                        images: r.images.map(x => (x.id === img.id ? { ...x, keep: !x.keep } : x)),
-                      }))
-                    }
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img.url} alt={`Product ${index + 1}`} className="h-full w-full object-cover" />
-                    <span
-                      className={cn(
-                        "absolute top-1.5 left-1.5 rounded-full p-1 text-white",
-                        img.keep ? "bg-primary" : "bg-black/50",
-                      )}
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </span>
-                    {img.isOriginal && (
-                      <span className="absolute bottom-1.5 left-1.5 rounded bg-black/70 text-white text-[10px] px-1.5 py-0.5">
-                        Your upload
-                      </span>
-                    )}
-                    {img.keep && index === review.images.findIndex(i => i.keep) && (
-                      <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 text-white text-[10px] px-1.5 py-0.5">
-                        Cover
-                      </span>
-                    )}
-                  </button>
-                ))}
+                {review.images.map(img => {
+                  if (img.status === "pending") {
+                    return (
+                      <div
+                        key={img.id}
+                        className="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-primary/40 bg-primary/5 text-center"
+                      >
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                        <span className="text-xs font-medium">Making AI image…</span>
+                        <span className="text-[10px] text-muted-foreground">{img.ai && SHOT_LABELS[img.ai.shot]}</span>
+                      </div>
+                    );
+                  }
+                  if (img.status === "failed") {
+                    return (
+                      <div
+                        key={img.id}
+                        className="flex aspect-square flex-col items-center justify-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-center"
+                      >
+                        <span className="line-clamp-4 text-[11px] text-destructive">{img.error}</span>
+                        <div className="flex gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-xs"
+                            onClick={() => img.ai && void makeAiImage(img.id, img.ai)}
+                          >
+                            <RotateCcw className="h-3 w-3" /> Retry
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 gap-1 px-2 text-xs"
+                            onClick={() => setReview(r => ({ ...r, images: r.images.filter(x => x.id !== img.id) }))}
+                          >
+                            <X className="h-3 w-3" /> Remove
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  }
+                  const isCover = img.keep && img.id === review.images.find(i => i.keep && ready(i))?.id;
+                  const isReference = img.id === referenceId;
+                  return (
+                    <div key={img.id} className="relative aspect-square">
+                      <button
+                        type="button"
+                        aria-pressed={img.keep}
+                        className={cn(
+                          "relative h-full w-full overflow-hidden rounded-lg border bg-muted/30 text-left transition",
+                          img.keep ? "border-primary ring-2 ring-primary/30" : "border-border opacity-50",
+                        )}
+                        onClick={() => updateSlot(img.id, { keep: !img.keep })}
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={img.url} alt="Product" className="h-full w-full object-cover" />
+                        <span
+                          className={cn(
+                            "absolute top-1.5 left-1.5 rounded-full p-1 text-white",
+                            img.keep ? "bg-primary" : "bg-black/50",
+                          )}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                        <span className="absolute bottom-1.5 left-1.5 flex gap-1">
+                          {img.isOriginal && (
+                            <span className="rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">Your upload</span>
+                          )}
+                          {img.ai && (
+                            <span
+                              className="rounded bg-violet-600 px-1.5 py-0.5 text-[10px] font-semibold text-white"
+                              title={img.costUsd ? `About $${img.costUsd.toFixed(3)} on OpenAI` : undefined}
+                            >
+                              AI
+                            </span>
+                          )}
+                        </span>
+                        {isCover && (
+                          <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white">
+                            Cover
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        title={isReference ? "AI reference" : "Use as AI reference"}
+                        aria-label={isReference ? "AI reference" : "Use as AI reference"}
+                        aria-pressed={isReference}
+                        onClick={() => setReferenceId(img.id)}
+                        className={cn(
+                          "absolute top-1.5 right-1.5 rounded-full p-1.5 shadow transition",
+                          isReference ? "bg-violet-600 text-white" : "bg-white/90 text-violet-700 hover:bg-white",
+                        )}
+                      >
+                        <Wand2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/60 p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Wand2 className="h-4 w-4 text-violet-700" />
+                <span className="font-medium">Generate more photos with AI</span>
+                <span className="text-xs text-muted-foreground">Admin only</span>
+                {aiMade.length > 0 && (
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {aiMade.length} made for this product
+                    {aiCostUsd > 0 && <> · about ${aiCostUsd.toFixed(2)}</>}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <div className="flex items-center gap-2">
+                  {reference ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={reference.url} alt="AI reference" className="h-14 w-14 rounded-md border object-cover" />
+                  ) : (
+                    <div className="h-14 w-14 rounded-md border border-dashed bg-white" />
+                  )}
+                  <div className="text-xs leading-snug text-muted-foreground">
+                    <div className="font-medium text-foreground">Reference</div>
+                    Click the wand on
+                    <br />
+                    any photo to change it
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-count">How many</Label>
+                  <select
+                    id="ai-count"
+                    className="flex h-10 rounded-md border border-input bg-background px-3 text-sm"
+                    value={aiCount}
+                    onChange={e => setAiCount(Number(e.target.value))}
+                  >
+                    {Array.from({ length: AI_MAX_IMAGES }, (_, i) => i + 1).map(n => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-style">Style</Label>
+                  <select
+                    id="ai-style"
+                    className="flex h-10 rounded-md border border-input bg-background px-3 text-sm"
+                    value={aiStyle}
+                    onChange={e => setAiStyle(e.target.value as (typeof AI_STYLES)[number]["value"])}
+                  >
+                    {AI_STYLES.map(s => (
+                      <option key={s.value} value={s.value}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="min-w-[200px] flex-1 space-y-1.5">
+                  <Label htmlFor="ai-notes">Extra instructions (optional)</Label>
+                  <Input
+                    id="ai-notes"
+                    value={aiNotes}
+                    maxLength={500}
+                    onChange={e => setAiNotes(e.target.value)}
+                    placeholder="e.g. on a marble kitchen counter"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  className="gap-2 bg-violet-600 hover:bg-violet-700"
+                  disabled={!reference || aiPending > 0}
+                  onClick={() => void generateMore()}
+                >
+                  {aiPending > 0 ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {aiPending > 0 ? `Making ${aiPending}…` : `Generate ${aiCount}`}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Each image takes about a minute and is billed to your OpenAI account (hover an AI badge to see its
+                cost). New images are selected automatically: check the product looks exactly right before you publish.
+              </p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -676,10 +960,10 @@ export function AddProductByAI({
               <Button type="button" variant="outline" disabled={saving} onClick={() => setStep("upload")}>
                 Start over
               </Button>
-              <Button type="button" variant="secondary" disabled={saving} onClick={() => void save("draft")}>
+              <Button type="button" variant="secondary" disabled={saving || aiPending > 0} onClick={() => void save("draft")}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Save as Draft"}
               </Button>
-              <Button type="button" disabled={saving} onClick={() => void save("active")}>
+              <Button type="button" disabled={saving || aiPending > 0} onClick={() => void save("active")}>
                 {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Publish"}
               </Button>
             </DialogFooter>
