@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env.local")
 
 
-def _split_origins(raw: str) -> list[str]:
+def _split_csv(raw: str) -> list[str]:
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
@@ -22,6 +22,15 @@ class Config:
     SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+    # Tried in order for AI listing copy. Google retires models: change this list, not the code.
+    GEMINI_MODELS = _split_csv(
+        os.environ.get("GEMINI_MODELS", "gemini-3.8-flash,gemini-3.6-flash,gemini-flash-latest")
+    )
+    # Admin "Generate more with AI" product photos (OpenAI image API).
+    OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+    OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+    OPENAI_IMAGE_QUALITY = os.environ.get("OPENAI_IMAGE_QUALITY", "high")
+    OPENAI_IMAGE_SIZE = os.environ.get("OPENAI_IMAGE_SIZE", "1024x1024")
     ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")
 
     # Same Bunny Storage account the website's /api/upload-media route uses —
@@ -32,7 +41,7 @@ class Config:
     BUNNY_STORAGE_API_BASE = os.environ.get("BUNNY_STORAGE_API_BASE", "")
     BUNNY_STORAGE_CDN_BASE = os.environ.get("BUNNY_STORAGE_CDN_BASE", "")
 
-    FRONTEND_ORIGINS = _split_origins(
+    FRONTEND_ORIGINS = _split_csv(
         os.environ.get(
             "FRONTEND_ORIGINS",
             "http://localhost:3000,http://127.0.0.1:3000,"

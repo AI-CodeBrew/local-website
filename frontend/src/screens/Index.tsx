@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
@@ -14,6 +14,18 @@ import {
   Package,
   Sparkles,
   Globe2,
+  Quote,
+  Phone,
+  Minus,
+  Plus,
+  ShoppingBag,
+  CheckCheck,
+  Search,
+  Calculator,
+  RefreshCw,
+  FileText,
+  TrendingUp,
+  TrendingDown,
 } from "lucide-react";
 
 import { fetchLandingProducts } from "@/lib/supabase/productsApi";
@@ -24,6 +36,7 @@ import { countCategories, fetchSearchIndex } from "@/lib/productSearch";
 import { isLikelyVideoUrl } from "@/lib/mediaUrl";
 import { ProductMedia } from "@/components/ProductMedia";
 import { SiteFooter } from "@/components/layout/LegalPageShell";
+import { calculate } from "@/lib/financialCalculator";
 import type { Product } from "@/data/mockData";
 
 const marquee = [
@@ -51,8 +64,8 @@ export default function LandingPage() {
       <Hero />
       <Sourcing />
       <Categories />
-      <TrendingDrop products={products} isLoading={isLoading} />
-      <Process />
+      <ProfitChecker />
+      <Process products={products} isLoading={isLoading} />
       <Savings />
       <Testimonials />
       <CTA />
@@ -265,131 +278,175 @@ function Marquee() {
   );
 }
 
-function TrendingDrop({ products, isLoading }: { products: Product[]; isLoading: boolean }) {
-  return (
-    <section id="catalog" className="border-b border-border/60">
-      <div className="mx-auto max-w-[1400px] px-6 py-12 md:py-16">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-6">
-          <div>
-            <div className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">
-              Curated drop · Featured picks
-            </div>
-            <h2 className="max-w-2xl font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
-              Trending on TikTok. Priced for your shelf.
-            </h2>
-          </div>
-          <Link
-            href="/products"
-            className="group inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 font-mono text-xs uppercase tracking-widest font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition duration-200 hover:bg-accent-hover hover:-translate-y-[0.35px] hover:shadow-md"
-          >
-            View full catalog
-            <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </Link>
-        </div>
+// The home page's small profit checker. The maths is the members' Financial Calculator's own
+// (src/lib/financialCalculator.ts), with courier and tax fixed so only four sliders are needed.
+const COURIER_RS = 200;
 
-        {isLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="border border-border bg-muted/30">
-                <div className="aspect-[4/3] animate-pulse bg-muted" />
-                <div className="space-y-3 p-5">
-                  <div className="h-3 w-24 animate-pulse bg-muted" />
-                  <div className="h-5 w-40 animate-pulse bg-muted" />
-                  <div className="h-6 w-20 animate-pulse bg-muted" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : products.length === 0 ? (
-          <div className="border border-dashed border-border p-12 text-center">
-            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              No products selected for the landing page yet.
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Admins can curate this drop from{" "}
-              <Link href="/admin/landing-products" className="text-primary underline">
-                Admin → Landing page
-              </Link>
-              .
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map(p => (
-              <LandingDropCard key={p.id} product={p} />
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
+const PROFIT_SLIDERS = [
+  { key: "buy", label: "You buy it for", min: 50, max: 3000, step: 10, unit: "rs" },
+  { key: "sell", label: "You sell it for", min: 100, max: 6000, step: 50, unit: "rs" },
+  { key: "ads", label: "Ad cost per order", min: 0, max: 1500, step: 10, unit: "rs" },
+  { key: "delivered", label: "Orders delivered", min: 40, max: 100, step: 5, unit: "%" },
+] as const;
+type SliderKey = (typeof PROFIT_SLIDERS)[number]["key"];
+
+// Bar colours, in bar order: checked together for colour-blind separation on white.
+const PROFIT_PARTS = [
+  { key: "profit", label: "Your profit", color: "#f27a2b" },
+  { key: "product", label: "Product cost", color: "#257de0" },
+  { key: "courier", label: "Courier", color: "#00b894" },
+  { key: "ads", label: "Ads", color: "#6a4ce2" },
+  { key: "returns", label: "Lost to returns", color: "#ee7fac" },
+] as const;
+
+const SELLER_TOOLS = [
+  { icon: Calculator, label: "Full profit calculator" },
+  { icon: RefreshCw, label: "Shopify store sync" },
+  { icon: FileText, label: "Invoices for your customers" },
+];
+
+function rs(n: number) {
+  return `Rs ${Math.round(n).toLocaleString("en-US")}`;
 }
 
-function LandingDropCard({ product }: { product: Product }) {
-  const margin =
-    product.marketRate > product.pricePerPc && product.marketRate > 0
-      ? Math.round(((product.marketRate - product.pricePerPc) / product.marketRate) * 100)
-      : 0;
+function ProfitChecker() {
+  const [v, setV] = useState<Record<SliderKey, number>>({ buy: 450, sell: 1500, ads: 250, delivered: 75 });
 
-  const tag = product.tags.includes("hot")
-    ? "TRENDING"
-    : product.tags.includes("new")
-      ? "NEW"
-      : product.tags.includes("featured")
-        ? "FEATURED"
-        : product.catalogType === "china"
-          ? "CHINA"
-          : "LOCAL";
+  const result = calculate({
+    productCost: v.buy,
+    roas: v.ads > 0 ? v.sell / v.ads : 0, // so that ad spend per order is exactly v.ads
+    deliveryCharges: COURIER_RS,
+    returnCharges: COURIER_RS,
+    taxPercent: 0,
+    dispatchCost: 0,
+    deliveryRatioPercent: v.delivered,
+    manualSellingPrice: v.sell,
+  });
+  const profit = result.expectedProfitPerOrder;
+  const ratio = v.delivered / 100;
+  // Where the selling price goes, on average per order. Sums to the price while there's a profit.
+  const parts: Record<(typeof PROFIT_PARTS)[number]["key"], number> = {
+    profit: Math.max(0, profit),
+    product: v.buy,
+    courier: result.fixedCostPerOrder - v.buy,
+    ads: result.expectedAdCostPerOrder,
+    returns: (1 - ratio) * v.sell,
+  };
+  const whole = Math.max(v.sell, v.buy + parts.courier + parts.ads + parts.returns);
+  const loss = result.verdict === "loss";
 
   return (
-    <article className="group relative border border-border bg-secondary/40 transition hover:border-primary">
-      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
-        <ProductMedia
-          src={product.images[0]}
-          alt={product.name}
-          loading="lazy"
-          className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-        />
-        <span className="absolute left-3 top-3 bg-primary px-2 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-primary-foreground">
-          {tag}
-        </span>
-        <span className="absolute right-3 top-3 border border-border bg-background/80 px-2 py-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground backdrop-blur">
-          MOQ {product.moq}
-        </span>
-      </div>
-      <div className="p-5">
-        <div className="mb-2 flex items-center justify-between font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
-          <span>{product.category}</span>
-          {margin > 0 && <span className="text-primary">+{margin}% margin</span>}
-        </div>
-        <h3 className="font-heading text-xl font-bold">
-          {/* Stretched over the card: the whole card opens the product. */}
-          <Link href={`/products/${product.slug}`} className="after:absolute after:inset-0 group-hover:text-primary">
-            {product.name}
+    <section id="profit" className="border-b border-border/60 bg-background">
+      <div className="mx-auto grid max-w-[1400px] gap-10 px-6 py-14 md:py-16 lg:grid-cols-12 lg:items-center lg:gap-14">
+        <div className="lg:col-span-5">
+          <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">Free profit checker</p>
+          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
+            Know your profit
+            <br />
+            <span className="text-primary">before you buy.</span>
+          </h2>
+          <p className="mt-4 max-w-md text-muted-foreground">
+            Move the sliders. See what you really keep after ads, courier and returns.
+          </p>
+
+          <p className="mt-8 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">Free when you join</p>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {SELLER_TOOLS.map(({ icon: Icon, label }) => (
+              <li
+                key={label}
+                className="inline-flex items-center gap-2 rounded-full border border-[hsl(24_89%_85%)] bg-[hsl(24_100%_97%)] px-3.5 py-2 text-sm font-medium text-foreground"
+              >
+                <Icon className="h-4 w-4 text-primary" aria-hidden />
+                {label}
+              </li>
+            ))}
+          </ul>
+          <Link
+            href="/apply"
+            className="group mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-primary px-6 font-heading text-[15px] font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-accent-hover"
+          >
+            Join free
+            <ArrowUpRight className="h-4 w-4 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
           </Link>
-        </h3>
-        <div className="mt-4 flex items-end justify-between border-t border-border/60 pt-4">
-          <div>
-            <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-              Unit / wholesale
-            </div>
-            <div className="font-heading text-2xl font-bold text-primary">
-              Rs {product.pricePerPc.toLocaleString()}
-            </div>
+        </div>
+
+        <div className="grid gap-6 rounded-2xl border border-[hsl(24_89%_85%)] bg-white p-6 shadow-[0_28px_60px_-32px_hsl(var(--primary)/0.45)] sm:grid-cols-2 sm:p-8 lg:col-span-7">
+          <div className="space-y-5">
+            {PROFIT_SLIDERS.map(s => (
+              <label key={s.key} className="block">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm text-muted-foreground">{s.label}</span>
+                  <span className="font-heading text-base font-bold tabular-nums text-foreground">
+                    {s.unit === "rs" ? rs(v[s.key]) : `${v[s.key]}%`}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={s.min}
+                  max={s.max}
+                  step={s.step}
+                  value={v[s.key]}
+                  onChange={e => setV(prev => ({ ...prev, [s.key]: Number(e.target.value) }))}
+                  className="profit-range mt-3 w-full cursor-pointer"
+                  style={{ "--fill": `${((v[s.key] - s.min) / (s.max - s.min)) * 100}%` } as CSSProperties}
+                />
+              </label>
+            ))}
+            <p className="text-xs text-muted-foreground">
+              Courier counted at {rs(COURIER_RS)} per parcel, also when it comes back.
+            </p>
           </div>
-          {product.marketRate > product.pricePerPc && (
-            <div className="text-right">
-              <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                Retail
-              </div>
-              <div className="font-mono text-sm text-muted-foreground line-through">
-                Rs {product.marketRate.toLocaleString()}
-              </div>
+
+          <div className="flex flex-col rounded-xl bg-[hsl(24_100%_97%)] p-5" aria-live="polite">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">Profit per order</span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
+                  loss ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                {loss ? <TrendingDown className="h-3.5 w-3.5" aria-hidden /> : <TrendingUp className="h-3.5 w-3.5" aria-hidden />}
+                {loss ? "Loss" : "Profit"}
+              </span>
             </div>
-          )}
+            <div className="mt-1 font-heading text-4xl font-bold tabular-nums tracking-tight text-foreground">
+              {loss ? "−" : ""}
+              {rs(Math.abs(profit))}
+            </div>
+            <div className="mt-1 text-sm text-muted-foreground">
+              On 100 orders:{" "}
+              <span className="font-semibold tabular-nums text-foreground">
+                {loss ? "−" : ""}
+                {rs(Math.abs(profit) * 100)}
+              </span>
+            </div>
+
+            <div className="mt-5 text-xs font-medium text-muted-foreground">
+              Where your {rs(v.sell)} goes, on average
+            </div>
+            <div className="mt-2 flex h-2 gap-[2px] overflow-hidden rounded-full bg-white">
+              {PROFIT_PARTS.filter(p => parts[p.key] > 0.5).map(p => (
+                <span
+                  key={p.key}
+                  title={`${p.label}: ${rs(parts[p.key])}`}
+                  className="h-full transition-[width] duration-300"
+                  style={{ width: `${(parts[p.key] / whole) * 100}%`, backgroundColor: p.color }}
+                />
+              ))}
+            </div>
+            <ul className="mt-3 space-y-1.5 text-sm">
+              {PROFIT_PARTS.map(p => (
+                <li key={p.key} className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} aria-hidden />
+                  <span className="text-muted-foreground">{p.label}</span>
+                  <span className="ml-auto font-medium tabular-nums text-foreground">{rs(parts[p.key])}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
-    </article>
+    </section>
   );
 }
 
@@ -521,35 +578,214 @@ function Sourcing() {
   );
 }
 
-function Process() {
+const STEP_LINE_S = 1.6;
+
+/** The four steps from sign-up to delivery, each with a small picture of what the seller sees. */
+function Process({ products, isLoading }: { products: Product[]; isLoading: boolean }) {
+  const section = useRef<HTMLElement>(null);
+  const [seen, setSeen] = useState(false);
+
+  // The line and the cards play once, when the section first comes into view.
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        setSeen(true);
+        observer.disconnect();
+      },
+      { threshold: 0.3 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // A real product from the catalogue for step 2: the one with a photo and the best profit.
+  const sample = products
+    .filter(p => p.images[0] && !isLikelyVideoUrl(p.images[0]) && p.pricePerPc > 0 && p.marketRate > p.pricePerPc)
+    .sort((x, y) => y.marketRate / y.pricePerPc - x.marketRate / x.pricePerPc)[0];
+
   const steps = [
-    { n: "01", t: "Sign up in 60 seconds", d: "Email, WhatsApp, and what you sell. No documents, no approval wait." },
-    { n: "02", t: "Browse the drop", d: "Live catalog with wholesale pricing, margin math, and stock counters." },
-    { n: "03", t: "Order from 30 pcs", d: "Test-lot pricing on every SKU. Reorder in bulk once it moves." },
-    { n: "04", t: "Track on WhatsApp", d: "Dispatch inside 48 hours with a live tracking link to your phone." },
+    { t: "Sign up free", d: "Fill one short form. No papers needed.", visual: <SignupVisual /> },
+    { t: "Find products", d: "See the wholesale price and your profit on every item.", visual: <ProductVisual product={sample} loading={isLoading} /> },
+    { t: "Order from 30 pieces", d: "Start small to test. Order more when it sells.", visual: <OrderVisual /> },
+    { t: "Track on WhatsApp", d: "We send it in 48 hours. The tracking link comes on WhatsApp.", visual: <TrackVisual /> },
   ];
+
   return (
-    <section id="how" className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50">
-      <div className="mx-auto max-w-[1400px] px-6 py-14 md:py-18">
-        <div className="mb-10 max-w-3xl">
-          <div className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">
-            The process
+    <section ref={section} id="how" className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50">
+      <div className="mx-auto max-w-[1400px] px-6 py-12 md:py-14">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 md:mb-10">
+          <div>
+            <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">How it works</p>
+            <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
+              Start selling in <span className="text-primary">4 easy steps.</span>
+            </h2>
           </div>
-          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
-            From signup to shipped in one afternoon.
-          </h2>
+          <Link
+            href="/how-it-works"
+            className="group inline-flex h-11 items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 text-sm font-semibold text-neutral-900 transition-colors hover:border-primary hover:text-primary"
+          >
+            See full guide
+            <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
+          </Link>
         </div>
-        <div className="grid gap-px bg-border md:grid-cols-4">
-          {steps.map(s => (
-            <div key={s.n} className="bg-[hsl(24_100%_98%)] p-8">
-              <div className="font-mono text-xs uppercase tracking-widest text-primary">{s.n}</div>
-              <div className="mt-8 font-heading text-2xl font-bold leading-tight">{s.t}</div>
-              <p className="mt-3 text-sm text-muted-foreground">{s.d}</p>
+
+        {/* On wide screens a line joins the steps and fills in, lighting each number as it passes. */}
+        <div aria-hidden className="relative mb-6 hidden lg:grid lg:grid-cols-4 lg:gap-6">
+          <div className="absolute left-[12.5%] right-[12.5%] top-1/2 h-0.5 -translate-y-1/2 overflow-hidden rounded-full bg-[hsl(24_89%_88%)]">
+            {seen && (
+              <div
+                className="tour-fill-x h-full w-full bg-primary"
+                style={{ "--dur": `${STEP_LINE_S}s`, "--d": "0.2s" } as CSSProperties}
+              />
+            )}
+          </div>
+          {steps.map((s, i) => (
+            <div key={s.t} className="relative flex justify-center">
+              <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-[hsl(24_89%_85%)] bg-white font-mono text-sm font-bold text-primary">
+                0{i + 1}
+              </span>
+              {seen && (
+                <span
+                  className="tour-pop absolute top-0 grid h-10 w-10 place-items-center rounded-full bg-primary font-mono text-sm font-bold text-primary-foreground shadow-md shadow-primary/30"
+                  style={{ "--d": `${0.2 + (STEP_LINE_S * i) / (steps.length - 1)}s` } as CSSProperties}
+                >
+                  0{i + 1}
+                </span>
+              )}
             </div>
           ))}
         </div>
+
+        <ol className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+          {steps.map((s, i) => (
+            <li
+              key={s.t}
+              className={seen ? "tour-in" : "opacity-0"}
+              style={{ "--d": `${0.1 + i * 0.12}s` } as CSSProperties}
+            >
+              <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-[hsl(24_89%_85%)] bg-white shadow-[0_18px_40px_-28px_hsl(var(--primary)/0.5)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-26px_hsl(var(--primary)/0.6)]">
+                <div aria-hidden className="relative grid h-[132px] place-items-center bg-[hsl(24_100%_97%)] px-5">
+                  {s.visual}
+                  <span className="absolute left-4 top-3 font-mono text-[11px] font-bold text-primary lg:hidden">
+                    0{i + 1}
+                  </span>
+                </div>
+                <div className="p-5">
+                  <h3 className="font-heading text-lg font-bold leading-snug">{s.t}</h3>
+                  <p className="mt-1.5 text-sm text-muted-foreground">{s.d}</p>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
+  );
+}
+
+function SignupVisual() {
+  return (
+    <div className="w-full max-w-[210px] space-y-2">
+      <div className="flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-3 text-[11px] font-medium text-neutral-800">
+        Ahmad Khan
+      </div>
+      <div className="flex h-8 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-[11px] font-medium text-neutral-800">
+        <Phone className="h-3 w-3 text-primary" />
+        +92 300 1234567
+      </div>
+      <div className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary text-[11px] font-bold text-primary-foreground">
+        Sign up
+        <ArrowUpRight className="h-3 w-3" />
+      </div>
+    </div>
+  );
+}
+
+function ProductVisual({ product, loading }: { product?: Product; loading: boolean }) {
+  // No product picked for the home page: show the catalogue's search box instead.
+  if (!product && !loading) {
+    return (
+      <div className="w-full max-w-[230px] space-y-2">
+        <div className="flex h-10 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 text-[11px] text-neutral-500 shadow-sm">
+          <Search className="h-3.5 w-3.5 text-primary" />
+          Search products
+        </div>
+        <div className="flex gap-1.5">
+          {["Home", "Beauty", "Kids"].map(c => (
+            <span key={c} className="rounded-full border border-neutral-200 bg-white px-2.5 py-1 text-[10px] font-medium text-neutral-700">
+              {c}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (!product) {
+    return (
+      <div className="flex w-full max-w-[230px] items-center gap-3 rounded-xl border border-neutral-200 bg-white p-2.5">
+        <div className="h-16 w-16 shrink-0 animate-pulse rounded-lg bg-neutral-100" />
+        <div className="flex-1 space-y-2">
+          <div className="h-2.5 w-full animate-pulse rounded bg-neutral-100" />
+          <div className="h-3 w-2/3 animate-pulse rounded bg-neutral-100" />
+          <div className="h-3 w-1/2 animate-pulse rounded-full bg-neutral-100" />
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex w-full max-w-[230px] items-center gap-3 rounded-xl border border-neutral-200 bg-white p-2.5 shadow-sm">
+      <ProductMedia src={product.images[0]} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-lg object-cover" />
+      <div className="min-w-0">
+        <div className="truncate text-[11px] font-semibold text-neutral-800">{product.name}</div>
+        <div className="mt-0.5 font-heading text-sm font-bold text-neutral-900">
+          Rs {product.pricePerPc.toLocaleString()} <span className="text-[10px] font-medium text-neutral-500">/ piece</span>
+        </div>
+        <div className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+          Profit Rs {(product.marketRate - product.pricePerPc).toLocaleString()}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function OrderVisual() {
+  return (
+    <div className="w-full max-w-[210px] space-y-2">
+      <div className="flex h-10 items-center justify-between rounded-lg border border-neutral-200 bg-white px-1.5">
+        <span className="grid h-7 w-7 place-items-center rounded-md bg-neutral-100 text-neutral-500">
+          <Minus className="h-3.5 w-3.5" />
+        </span>
+        <span className="font-heading text-base font-bold text-neutral-900">
+          30 <span className="text-xs font-medium text-neutral-500">pieces</span>
+        </span>
+        <span className="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground">
+          <Plus className="h-3.5 w-3.5" />
+        </span>
+      </div>
+      <div className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-neutral-900 text-[11px] font-bold text-white">
+        <ShoppingBag className="h-3 w-3" />
+        Place order
+      </div>
+    </div>
+  );
+}
+
+function TrackVisual() {
+  return (
+    <div className="w-full max-w-[220px] rounded-xl rounded-tl-sm bg-[#dcf8c6] px-3 py-2.5 text-[11px] text-neutral-800 shadow-sm">
+      <div className="flex items-center gap-1.5 font-semibold">
+        <Truck className="h-3.5 w-3.5 text-emerald-700" />
+        Your order is on its way
+      </div>
+      <div className="mt-1 font-medium text-sky-700 underline underline-offset-2">Track your parcel</div>
+      <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-neutral-500">
+        2:14 pm
+        <CheckCheck className="h-3 w-3 text-sky-500" />
+      </div>
+    </div>
   );
 }
 
@@ -639,43 +875,172 @@ function Bar({
   );
 }
 
+// Each story's headline is taken from its own quote, so the big number says nothing the reseller didn't.
+const STORIES = [
+  {
+    quote: "They actually reply! I ordered at 11pm and had my tracking link by noon.",
+    name: "Ayesha R.",
+    role: "Instagram reseller",
+    city: "Lahore",
+    result: "11pm → noon",
+    resultLabel: "From order to tracking link",
+  },
+  {
+    quote: "Prices really are cheaper than Hall Road. I saved almost Rs 40,000 in 3 months.",
+    name: "Usman K.",
+    role: "Daraz seller",
+    city: "Karachi",
+    result: "Almost Rs 40K",
+    resultLabel: "Saved in 3 months",
+  },
+  {
+    quote: "New products come every Thursday and I check them first. It's like having a friend in the market.",
+    name: "Fatima M.",
+    role: "Boutique owner",
+    city: "Islamabad",
+    result: "Every Thursday",
+    resultLabel: "Checks new stock first",
+  },
+];
+const STORY_MS = 7000;
+
+function initials(name: string) {
+  return name
+    .split(" ")
+    .map(word => word[0])
+    .join("");
+}
+
 function Testimonials() {
-  const t = [
-    {
-      q: "Finally a wholesaler that actually replies. Placed an order at 11pm, tracking by noon.",
-      n: "Ayesha R.",
-      r: "Instagram reseller · Lahore",
-    },
-    {
-      q: "Prices are genuinely lower than Hall Road. Saved almost Rs 40,000 in three months.",
-      n: "Usman K.",
-      r: "Daraz seller · Karachi",
-    },
-    {
-      q: "The Thursday drop is the first thing I open every week. Feels like having an insider.",
-      n: "Fatima M.",
-      r: "Boutique owner · Islamabad",
-    },
-  ];
+  const section = useRef<HTMLElement>(null);
+  const [active, setActive] = useState(0);
+  const [replay, setReplay] = useState(0);
+  const [onScreen, setOnScreen] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+
+  // The stories move on by themselves only while the section is in view and nobody is reading
+  // one (pointer over it, or keyboard focus in it). With reduced motion they don't move at all.
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), {
+      threshold: 0.35,
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const paused = !onScreen || hovered || focused;
+
+  const show = (i: number) => {
+    setActive(i);
+    setReplay(n => n + 1);
+  };
+  const story = STORIES[active];
+
   return (
-    <section className="border-b border-border/60 bg-[hsl(0_0%_97%)]/50">
-      <div className="mx-auto max-w-[1400px] px-6 py-14 md:py-18">
-        <h2 className="mb-10 max-w-3xl font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
-          They switched.
-          <br />
-          <span className="text-primary">They stayed.</span>
-        </h2>
-        <div className="grid gap-6 md:grid-cols-3">
-          {t.map(x => (
-            <figure key={x.n} className="border border-[hsl(24_89%_85%)] bg-[hsl(24_100%_98%)] p-8">
-              <div className="font-heading text-6xl leading-none text-primary">&ldquo;</div>
-              <blockquote className="mt-4 text-lg leading-relaxed text-foreground">{x.q}</blockquote>
-              <figcaption className="mt-8 border-t border-[hsl(24_89%_85%)] pt-4 font-mono text-xs uppercase tracking-widest">
-                <div className="text-foreground">{x.n}</div>
-                <div className="text-muted-foreground">{x.r}</div>
-              </figcaption>
-            </figure>
-          ))}
+    <section
+      ref={section}
+      className="border-b border-border/60 bg-[hsl(24_100%_97%)]/50"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={e => setFocused(e.target.matches(":focus-visible"))}
+      onBlur={e => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+      }}
+    >
+      <div className="mx-auto grid max-w-[1400px] gap-8 px-6 py-14 md:py-16 lg:grid-cols-12 lg:gap-x-14">
+        <div className="lg:col-span-5">
+          <p className="mb-3 font-mono text-xs uppercase tracking-widest text-primary">What sellers say</p>
+          <h2 className="font-heading text-3xl font-bold leading-tight tracking-tight md:text-4xl lg:text-5xl">
+            Real sellers.
+            <br />
+            <span className="text-primary">Real results.</span>
+          </h2>
+          <p className="mt-4 max-w-md text-muted-foreground">Hear it from sellers across Pakistan.</p>
+        </div>
+
+        <figure className="relative self-center overflow-hidden rounded-2xl border border-[hsl(24_89%_85%)] bg-white p-7 shadow-[0_28px_60px_-32px_hsl(var(--primary)/0.45)] sm:p-10 lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1 lg:p-12">
+          <div aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl" />
+          <Quote aria-hidden strokeWidth={0} className="absolute right-10 top-10 hidden h-20 w-20 fill-primary/15 sm:block" />
+
+          <div key={`${active}-${replay}`} className="tour-in relative">
+            <div className="font-heading text-4xl font-bold tracking-tight text-primary md:text-5xl">{story.result}</div>
+            <div className="mt-2 font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+              {story.resultLabel}
+            </div>
+
+            <blockquote className="mt-8 font-heading text-xl font-medium leading-snug tracking-tight text-foreground sm:text-2xl lg:text-[28px] lg:leading-[1.35]">
+              &ldquo;{story.quote}&rdquo;
+            </blockquote>
+
+            <figcaption className="mt-10 flex items-center gap-4 border-t border-[hsl(24_89%_88%)] pt-6">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary font-heading text-sm font-bold text-primary-foreground">
+                {initials(story.name)}
+              </span>
+              <span className="min-w-0">
+                <span className="block font-heading font-bold text-foreground">{story.name}</span>
+                <span className="block text-sm text-muted-foreground">
+                  {story.role} · {story.city}
+                </span>
+              </span>
+              <span className="ml-auto font-mono text-xs text-muted-foreground" aria-hidden>
+                0{active + 1} / 0{STORIES.length}
+              </span>
+            </figcaption>
+          </div>
+        </figure>
+
+        <div className="space-y-2 self-end lg:col-span-5 lg:col-start-1 lg:row-start-2">
+          {STORIES.map((s, i) => {
+            const on = i === active;
+            return (
+              <button
+                key={s.name}
+                type="button"
+                onClick={() => show(i)}
+                aria-pressed={on}
+                aria-label={`Show ${s.name}'s story`}
+                className={`group relative flex w-full items-center gap-4 overflow-hidden rounded-xl border px-4 py-3 text-left transition duration-300 ${
+                  on
+                    ? "border-[hsl(24_89%_85%)] bg-white shadow-[0_12px_30px_-20px_hsl(var(--primary)/0.6)]"
+                    : "border-transparent hover:border-[hsl(24_89%_90%)] hover:bg-white/70"
+                }`}
+              >
+                <span
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-full font-heading text-sm font-bold transition-colors duration-300 ${
+                    on ? "bg-primary text-primary-foreground" : "bg-[hsl(24_100%_93%)] text-primary"
+                  }`}
+                >
+                  {initials(s.name)}
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-heading font-bold text-foreground">{s.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {s.role} · {s.city}
+                  </span>
+                </span>
+                <ArrowUpRight
+                  aria-hidden
+                  className={`ml-auto h-4 w-4 shrink-0 transition duration-300 ${
+                    on ? "text-primary" : "text-muted-foreground/0 group-hover:text-muted-foreground"
+                  }`}
+                />
+                <span aria-hidden className="absolute inset-x-4 bottom-0 h-0.5 overflow-hidden rounded-full">
+                  {on && (
+                    <span
+                      key={replay}
+                      className="tour-progress block h-full w-full bg-primary"
+                      style={{ "--dur": `${STORY_MS}ms`, animationPlayState: paused ? "paused" : "running" } as CSSProperties}
+                      onAnimationEnd={e => {
+                        if (e.animationName === "tour-progress") show((active + 1) % STORIES.length);
+                      }}
+                    />
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </section>

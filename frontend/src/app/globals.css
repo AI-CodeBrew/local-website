@@ -573,3 +573,39 @@ body:has(#crisp-chatbox [role="button"][data-maximized="true"]) .support-button 
     background: white !important;
   }
 }
+
+/* Home page profit checker: a thin orange slider; --fill is how far along the value is. */
+.profit-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: linear-gradient(to right, hsl(var(--primary)) var(--fill, 50%), hsl(24 89% 90%) var(--fill, 50%));
+}
+.profit-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2px solid hsl(var(--primary));
+  box-shadow: 0 2px 6px hsl(var(--primary) / 0.35);
+  transition: transform 0.15s ease;
+}
+.profit-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 2px solid hsl(var(--primary));
+  box-shadow: 0 2px 6px hsl(var(--primary) / 0.35);
+}
+.profit-range:hover::-webkit-slider-thumb,
+.profit-range:active::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.profit-range:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 6px;
+}

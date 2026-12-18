@@ -1,8 +1,12 @@
 import base64
+import json
+import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 
-from flask import Blueprint, g, jsonify, request
+import requests
+from flask import Blueprint, Response, g, jsonify, request
 
 from ...core.auth import require_admin
 from ...core.bunny import BunnyNotConfigured, BunnyUploadError, upload_bytes
@@ -55,7 +59,7 @@ def generate_listing():
 
     def run_listing():
         try:
-            return {"ok": True, "listing": service.generate_listing_copy(gemini_key, mime_type, base64_data, product_details)}
+            return {"ok": True, "listing": service.generate_listing_copy(gemini_key, mime_type, base64_data, product_details, config.GEMINI_MODELS)}
         except Exception as exc:  # noqa: BLE001 - surfaced to the client as listingError
             return {"ok": False, "error": str(exc) or "Listing failed"}
 
@@ -92,4 +96,90 @@ def generate_listing():
         serpError=serp_error,
         listingError=listing_error,
         **listing,
+    )
+
+
+# Seconds between the spaces sent while an image is being made, so proxies (Fly's closes a
+# connection after 60s with no data) keep the request open. Leading spaces are valid JSON.
+KEEPALIVE_SECONDS = 10
+
+
+@ai_listing_bp.post("/generate-image")
+@require_admin
+def generate_image():
+    """Makes one new product photo from a reference photo and saves it to Bunny.
+
+    Answers 200 and streams the result, {"url": ...} or {"error": ...}, after spaces sent
+    every few seconds: high-quality images can take over a minute.
+    """
+    api_key = config.OPENAI_API_KEY
+    if not api_key:
+        return jsonify(error="OPENAI_API_KEY must be configured on the server."), 500
+
+    body = request.get_json(silent=True) or {}
+    reference_url = body.get("referenceUrl") if isinstance(body.get("referenceUrl"), str) else ""
+    reference_url = reference_url.strip()
+    if not re.match(r"^https?://", reference_url, re.IGNORECASE):
+        return jsonify(error="Pick a reference image first."), 400
+    shot = body.get("shot") if body.get("shot") in service.IMAGE_SHOTS else "studio"
+    product_name = str(body.get("productName") or "").strip()[:200]
+    notes = str(body.get("notes") or "").strip()[:500]
+
+    try:
+        reference, reference_type = service.download_image(reference_url)
+    except (ValueError, requests.RequestException) as exc:
+        return jsonify(error=f"Could not load the reference image: {exc}"), 400
+    reference, reference_type = service.shrink_reference(reference, reference_type)
+
+    object_path = f"{g.user['id']}/ai-listings/generated/{uuid.uuid4().hex}.webp"
+
+    def work() -> dict:
+        image, usage = service.generate_product_image(
+            api_key,
+            model=config.OPENAI_IMAGE_MODEL,
+            quality=config.OPENAI_IMAGE_QUALITY,
+            size=config.OPENAI_IMAGE_SIZE,
+            reference=reference,
+            reference_type=reference_type,
+            product_name=product_name,
+            shot=shot,
+            notes=notes,
+        )
+        url = upload_bytes(image, "image/webp", object_path)
+        cost = service.estimate_cost_usd(usage)
+        # One line per image in `fly logs`, to keep an eye on spending.
+        print(
+            f"AI image made: model={config.OPENAI_IMAGE_MODEL} quality={config.OPENAI_IMAGE_QUALITY} "
+            f"shot={shot} input_tokens={usage.get('input_tokens')} output_tokens={usage.get('output_tokens')} "
+            f"cost_usd~{cost}",
+            flush=True,
+        )
+        return {"url": url, "costUsd": cost}
+
+    def stream():
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(work)
+            while True:
+                try:
+                    yield json.dumps(future.result(timeout=KEEPALIVE_SECONDS))
+                    return
+                except FuturesTimeout:
+                    yield " "
+                except BunnyNotConfigured:
+                    yield json.dumps({"error": "Storage is not configured on the server."})
+                    return
+                except BunnyUploadError:
+                    yield json.dumps({"error": "The image was made but could not be saved. Try again."})
+                    return
+                except requests.Timeout:
+                    yield json.dumps({"error": "OpenAI took too long. Try again."})
+                    return
+                except Exception as exc:  # noqa: BLE001 - shown to the admin on the image tile
+                    yield json.dumps({"error": str(exc) or "Image generation failed"})
+                    return
+
+    return Response(
+        stream(),
+        mimetype="application/json",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
