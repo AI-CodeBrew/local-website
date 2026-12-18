@@ -6,10 +6,12 @@ from io import BytesIO
 import requests
 from PIL import Image, ImageOps
 
-GEMINI_TIMEOUT_SECONDS = 45
-# All Gemini tries together stop after this, so the listing step answers well inside gunicorn's
-# 120s worker timeout and the admin page's 150s wait, even when Gemini is overloaded.
-GEMINI_BUDGET_SECONDS = 80
+# A healthy model answers in under 10s; past this it's overloaded, so try the next one.
+GEMINI_TIMEOUT_SECONDS = 25
+# All Gemini tries together stop after this. Then OpenAI gets its turn, and the whole listing step
+# still answers well inside the admin page's 150s wait.
+GEMINI_BUDGET_SECONDS = 35
+OPENAI_TEXT_TIMEOUT_SECONDS = 40
 # Errors that mean "this model won't answer now": go straight to the next model.
 _MODEL_UNAVAILABLE = ("high demand", "overloaded", "unavailable", "no longer available", "not found", "quota", "rate limit")
 SERP_TIMEOUT_SECONDS = 45
@@ -172,6 +174,45 @@ def generate_listing_copy(api_key: str, mime_type: str, base64_data: str, produc
             "description yourself, or start over in a few minutes."
         )
     raise ValueError(errors[0])
+
+
+def generate_listing_copy_openai(api_key: str, model: str, mime_type: str, base64_data: str, product_details: str) -> dict:
+    """The same listing written by OpenAI: used when Gemini is overloaded."""
+    details = product_details.strip()
+    if not details:
+        raise ValueError("Product details are required")
+    body = {
+        "model": model,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": _build_listing_prompt(details)},
+                    # "low" detail is plenty to read colour and material, and keeps the cost tiny.
+                    {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{base64_data}", "detail": "low"}},
+                ],
+            }
+        ],
+        "response_format": {"type": "json_object"},
+    }
+    res = requests.post(
+        "https://api.openai.com/v1/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=body,
+        timeout=OPENAI_TEXT_TIMEOUT_SECONDS,
+    )
+    try:
+        payload = res.json()
+    except ValueError:
+        raise ValueError(f"OpenAI listing failed ({res.status_code}): {res.text[:200]}")
+    if not res.ok:
+        raise ValueError((payload.get("error") or {}).get("message") or f"OpenAI listing failed ({res.status_code})")
+    choices = payload.get("choices") or []
+    text = ((choices[0].get("message") or {}).get("content") or "") if choices else ""
+    listing = _parse_listing_json(_extract_json_object(text))
+    if not listing["title"] and not listing["description"]:
+        raise ValueError("OpenAI returned an empty listing")
+    return listing
 
 
 def _pick_image_url(match: dict) -> str | None:
