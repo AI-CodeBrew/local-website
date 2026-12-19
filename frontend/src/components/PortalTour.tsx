@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type AnimationEvent, type CSSProperties, type ReactNode } from "react";
+import { createContext, useContext, useMemo, useState, type AnimationEvent, type CSSProperties, type ReactNode } from "react";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -63,10 +63,23 @@ const SCENES: { label: string; name: string; nav: NavKey }[] = [
 ];
 
 /** A product a scene shows: one of the newest in the catalogue. */
-type Demo = { name: string; category: string; image: string | null; price: number; retail: number; moq: number };
+type Demo = { slug: string; name: string; category: string; image: string | null; price: number; retail: number; moq: number };
+
+// Clean studio photos. The catalogue shots of these products are busy collages and crop badly in the tour.
+const TOUR_PHOTOS: Record<string, string> = {
+  "solar-motion-sensor-light-57fb6d": "/hero-cards/solar-light.webp",
+  "16-in-1-multifunctional-pocket-bicycle-repair-tool-kit-and-hex-wrench-set-e5f133": "/hero-cards/bike-tool.webp",
+  "multi-purpose-instant-super-glue-d9563b": "/hero-cards/super-glue.webp",
+};
 
 // Only shown if the catalogue can't be loaded.
-const FALLBACK: Demo = { name: "Portable mini bag sealer", category: "Home", image: null, price: 175, retail: 280, moq: 30 };
+const FALLBACK: Demo = { slug: "", name: "Portable mini bag sealer", category: "Home", image: null, price: 175, retail: 280, moq: 30 };
+
+const TourWideContext = createContext(false);
+
+function useTourWide() {
+  return useContext(TourWideContext);
+}
 
 const SHOP_DOMAIN = "yourstore.myshopify.com";
 
@@ -80,11 +93,12 @@ function shorten(name: string, max: number): string {
 }
 
 /**
- * The home page hero's preview of the seller portal: a small portal window that plays a seller's
+ * The home page preview of the seller portal: a portal window that plays a seller's
  * main jobs one after another, from finding a product to invoicing a customer. Hovering pauses it;
  * the bars underneath jump to a scene. Each round features other real products.
+ * `wide` places that window in a full-width video frame under the hero.
  */
-export function PortalTour() {
+export function PortalTour({ wide = false }: { wide?: boolean }) {
   const [scene, setScene] = useState(0);
   const [round, setRound] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -96,26 +110,30 @@ export function PortalTour() {
     queryFn: () => fetchNewestProducts(12),
     staleTime: 60_000,
   });
-  const demos = useMemo<Demo[]>(
-    () =>
-      (data ?? [])
-        .filter(p => p.images[0] && !isLikelyVideoUrl(p.images[0]) && isInStock(p) && marginPct(p) >= 10)
-        .sort((a, b) => marginPct(b) - marginPct(a))
-        .slice(0, 8)
-        .map(p => ({
-          name: p.name,
-          category: p.category,
-          image: p.images[0],
-          price: p.pricePerPc,
-          retail: p.marketRate,
-          moq: minOrderQty(p.moq),
-        })),
-    [data],
-  );
+  const demos = useMemo<Demo[]>(() => {
+    const withPhotos = (data ?? []).filter(
+      p => p.images[0] && !isLikelyVideoUrl(p.images[0]) && isInStock(p),
+    );
+    const profitable = withPhotos.filter(p => marginPct(p) >= 10);
+    return (profitable.length ? profitable : withPhotos)
+      .sort((a, b) => marginPct(b) - marginPct(a))
+      .slice(0, 8)
+      .map(p => ({
+        slug: p.slug,
+        name: p.name,
+        category: p.category,
+        image: TOUR_PHOTOS[p.slug] || p.images[0],
+        price: p.pricePerPc,
+        // The preview needs a selling price above cost. Use the market rate when it is higher.
+        retail: p.marketRate > p.pricePerPc ? p.marketRate : Math.round(p.pricePerPc * 1.4),
+        moq: minOrderQty(p.moq),
+      }));
+  }, [data]);
   const pool = demos.length ? demos : [FALLBACK];
   const demo = pool[round % pool.length];
-  // The catalogue scene shows four, starting with this round's product.
-  const grid = Array.from({ length: 4 }, (_, i) => pool[(round + i) % pool.length]);
+  // Show each product once. Repeating the same few photos makes the catalogue look broken.
+  const gridCount = Math.min(4, pool.length);
+  const grid = Array.from({ length: gridCount }, (_, i) => pool[(round + i) % pool.length]);
 
   const onProgressEnd = (e: AnimationEvent) => {
     if (e.animationName !== "tour-progress") return;
@@ -126,11 +144,10 @@ export function PortalTour() {
   const key = `${scene}-${round}-${replay}`;
   const next = SCENES[(scene + 1) % SCENES.length];
 
-  return (
+  const tour = (
+    <TourWideContext.Provider value={wide}>
     <figure
-      className={cn("relative ml-auto w-full max-w-[480px]", paused && "tour-paused")}
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
+      className={cn("relative w-full", !wide && "ml-auto max-w-[480px]", paused && "tour-paused")}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
@@ -143,10 +160,13 @@ export function PortalTour() {
 
       <div
         aria-hidden
-        className="relative overflow-hidden rounded-2xl bg-white text-neutral-900 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/10"
+        className={cn(
+          "relative overflow-hidden rounded-2xl bg-white text-neutral-900 shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9)] ring-1 ring-white/10",
+          wide && "md:flex md:h-[440px] md:flex-col md:rounded-[28px]",
+        )}
       >
         {/* Window bar */}
-        <div className="flex h-10 items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-4">
+        <div className={cn("flex items-center gap-3 border-b border-neutral-200 bg-neutral-50 px-4", wide ? "h-12" : "h-10")}>
           <span className="flex gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
             <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
@@ -161,24 +181,25 @@ export function PortalTour() {
           </span>
         </div>
 
-        <div className="flex h-[320px]">
+        <div className={cn("flex", wide ? "h-[360px] md:h-auto md:min-h-0 md:flex-1" : "h-[320px]")}>
           {/* Sidebar */}
-          <div className="flex w-12 shrink-0 flex-col items-center gap-1 border-r border-neutral-200 bg-neutral-50 py-3">
-            <Image src="/logo-mark.png" alt="" width={22} height={22} className="mb-2 h-[22px] w-[22px]" />
+          <div className={cn("flex shrink-0 flex-col items-center gap-1 border-r border-neutral-200 bg-neutral-50 py-3", wide ? "w-14 md:w-[72px] md:gap-1.5 md:py-5" : "w-12")}>
+            <Image src="/logo-mark.png" alt="" width={22} height={22} className={cn("mb-2", wide ? "h-7 w-7" : "h-[22px] w-[22px]")} />
             {NAV.map(({ key: k, icon: Icon }) => (
               <span
                 key={k}
                 className={cn(
-                  "grid h-7 w-7 place-items-center rounded-lg transition-colors duration-300",
+                  "grid place-items-center rounded-lg transition-colors duration-300",
+                  wide ? "h-8 w-8 md:h-10 md:w-10" : "h-7 w-7",
                   k === SCENES[scene].nav ? "bg-primary text-white shadow-sm shadow-primary/40" : "text-neutral-400",
                 )}
               >
-                <Icon className="h-[15px] w-[15px]" />
+                <Icon className={wide ? "h-[18px] w-[18px]" : "h-[15px] w-[15px]"} />
               </span>
             ))}
           </div>
 
-          <div key={key} className="flex min-w-0 flex-1 flex-col p-4">
+          <div key={key} className={cn("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", wide ? "p-4 md:p-5" : "p-4")}>
             {scene === 0 && <FindScene items={grid} />}
             {scene === 1 && <ProfitScene p={demo} />}
             {scene === 2 && <OrderScene p={demo} />}
@@ -230,26 +251,36 @@ export function PortalTour() {
         <span className="ml-auto truncate text-xs text-white/45">Next: {next.label}</span>
       </p>
     </figure>
+    </TourWideContext.Provider>
   );
+
+  return tour;
 }
 
 function SceneHead({ crumb, title }: { crumb: string; title: string }) {
+  const wide = useTourWide();
   return (
     <div className="tour-in" style={timing(0)}>
-      <p className="font-mono text-[10px] uppercase tracking-widest text-neutral-400">{crumb}</p>
-      <p className="mt-0.5 font-heading text-[15px] font-bold leading-tight">{title}</p>
+      <p className={cn("font-mono uppercase tracking-widest text-neutral-400", wide ? "text-[11px] md:text-xs" : "text-[10px]")}>{crumb}</p>
+      <p className={cn("mt-0.5 font-heading font-bold leading-tight", wide ? "text-lg md:text-2xl" : "text-[15px]")}>{title}</p>
     </div>
   );
 }
 
-function Thumb({ p, className }: { p: Demo; className?: string }) {
+function Thumb({ p, className, contain = false }: { p: Demo; className?: string; contain?: boolean }) {
   return (
-    <span className={cn("grid shrink-0 place-items-center overflow-hidden bg-neutral-100", className)}>
+    <span className={cn("relative block shrink-0 overflow-hidden bg-white", className)}>
       {p.image ? (
         // eslint-disable-next-line @next/next/no-img-element -- product photos come from many hosts
-        <img src={p.image} alt="" className="h-full w-full object-cover" />
+        <img
+          src={p.image}
+          alt=""
+          className={cn("absolute inset-0 h-full w-full", contain ? "object-contain p-2" : "object-cover")}
+        />
       ) : (
-        <Package className="h-5 w-5 text-neutral-400" />
+        <span className="grid h-full w-full place-items-center">
+          <Package className="h-5 w-5 text-neutral-400" />
+        </span>
       )}
     </span>
   );
@@ -275,18 +306,25 @@ function Cursor({ at, className }: { at: number; className: string }) {
 }
 
 /** A button the cursor clicks, which then turns into its "done" state. */
-function ClickButton({ idle, done, at, icon: Icon }: { idle: string; done: string; at: number; icon: LucideIcon }) {
+function ClickButton({ idle, done, at, icon: Icon, full = false }: { idle: string; done: string; at: number; icon: LucideIcon; full?: boolean }) {
+  const wide = useTourWide();
   return (
-    <div className="tour-in relative mt-auto" style={timing(0.5)}>
+    <div className={cn("tour-in relative mt-auto shrink-0", wide && !full && "md:max-w-md")} style={timing(0.5)}>
       <span
-        className="tour-press flex h-10 items-center justify-center gap-2 rounded-xl bg-primary font-heading text-[13px] font-bold text-primary-foreground"
+        className={cn(
+          "tour-press flex items-center justify-center gap-2 rounded-xl bg-primary font-heading font-bold text-primary-foreground",
+          wide ? "h-11 text-base" : "h-10 text-[13px]",
+        )}
         style={timing(at)}
       >
         <Icon className="h-4 w-4" />
         {idle}
       </span>
       <span
-        className="tour-pop absolute inset-0 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 font-heading text-[13px] font-bold text-white"
+        className={cn(
+          "tour-pop absolute inset-0 flex items-center justify-center gap-2 rounded-xl bg-emerald-600 font-heading font-bold text-white",
+          wide ? "text-base" : "text-[13px]",
+        )}
         style={timing(at + 0.3)}
       >
         <Check className="h-4 w-4" />
@@ -307,10 +345,14 @@ function Line({ label, d, children, strong }: { label: string; d: number; childr
 }
 
 function Field({ label, d, children, className }: { label: string; d: number; children: ReactNode; className?: string }) {
+  const wide = useTourWide();
   return (
     <div className={cn("tour-in", className)} style={timing(d)}>
-      <p className="truncate text-[11px] font-medium text-neutral-500">{label}</p>
-      <div className="mt-1 flex h-8 items-center overflow-hidden rounded-lg border border-neutral-200 px-2.5 font-mono text-[11px] text-neutral-800">
+      <p className={cn("truncate font-medium text-neutral-500", wide ? "text-xs md:text-sm" : "text-[11px]")}>{label}</p>
+      <div className={cn(
+        "mt-1 flex items-center overflow-hidden rounded-lg border border-neutral-200 px-2.5 font-mono text-neutral-800",
+        wide ? "h-10 text-sm md:h-10 md:text-base" : "h-8 text-[11px]",
+      )}>
         {children}
       </div>
     </div>
@@ -320,19 +362,23 @@ function Field({ label, d, children, className }: { label: string; d: number; ch
 const FILTERS = ["All", "Trending", "New in", "Best margin"];
 
 function FindScene({ items }: { items: Demo[] }) {
+  const wide = useTourWide();
   return (
     <>
       <SceneHead crumb="Catalogue" title="Find products that sell" />
       <div
-        className="tour-in mt-3 flex h-8 items-center gap-2 rounded-lg border border-neutral-200 px-2.5 text-[11px] text-neutral-400"
+        className={cn(
+          "tour-in mt-3 flex items-center gap-2 rounded-lg border border-neutral-200 px-2.5 text-neutral-400",
+          wide ? "h-10 text-sm md:mt-3 md:h-10 md:text-base" : "h-8 text-[11px]",
+        )}
         style={timing(0.1)}
       >
         <Search className="h-3.5 w-3.5" />
         Search the catalogue
       </div>
-      <div className="tour-in mt-2.5 flex gap-1.5" style={timing(0.2)}>
+      <div className="tour-in mt-2.5 flex gap-1.5 md:gap-2" style={timing(0.2)}>
         {FILTERS.map(f => (
-          <span key={f} className="relative whitespace-nowrap rounded-full border border-neutral-200 px-2 py-0.5 text-[10px] font-medium text-neutral-500">
+          <span key={f} className={cn("relative whitespace-nowrap rounded-full border border-neutral-200 font-medium text-neutral-500", wide ? "px-3 py-1 text-xs md:text-sm" : "px-2 py-0.5 text-[10px]")}>
             {f}
             {f === "Trending" && (
               <span
@@ -345,11 +391,11 @@ function FindScene({ items }: { items: Demo[] }) {
           </span>
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-4 gap-2">
+      <div className={cn("mt-3 grid", items.length < 4 ? "grid-cols-3" : "grid-cols-4", wide ? "gap-3 md:mt-3 md:gap-4" : "gap-2")}>
         {items.map((p, i) => (
-          <div key={i} className="tour-in relative min-w-0" style={timing(1.1 + i * 0.12)}>
-            <span className="relative block">
-              <Thumb p={p} className="aspect-square w-full rounded-lg" />
+          <div key={p.slug || p.name} className="tour-in relative min-w-0" style={timing(1.1 + i * 0.12)}>
+            <span className="relative block overflow-hidden rounded-lg bg-white ring-1 ring-neutral-100 md:rounded-xl">
+              <Thumb p={p} contain className={cn("w-full rounded-lg", wide ? "h-[108px] md:h-[132px] md:rounded-xl" : "aspect-square")} />
               {i === 1 && (
                 <>
                   <span className="tour-pop absolute inset-0 rounded-lg ring-2 ring-primary" style={timing(2.6)} />
@@ -363,46 +409,48 @@ function FindScene({ items }: { items: Demo[] }) {
                 </>
               )}
             </span>
-            <p className="mt-1 truncate text-[10px] text-neutral-600">{p.name}</p>
-            <p className="font-heading text-[11px] font-bold text-primary">{formatRs(p.price)}</p>
+            <p className={cn("mt-1 truncate text-neutral-600", wide ? "text-xs md:mt-2 md:text-sm" : "text-[10px]")}>{p.name}</p>
+            <p className={cn("font-heading font-bold text-primary", wide ? "text-sm md:text-lg" : "text-[11px]")}>{formatRs(p.price)}</p>
           </div>
         ))}
       </div>
       <div
-        className="tour-in mt-auto flex items-center justify-between rounded-lg bg-neutral-50 px-3 py-2 text-[11px]"
+        className={cn("tour-in mt-auto flex items-center justify-between rounded-lg bg-neutral-50 px-3 py-2", wide ? "text-sm md:px-5 md:py-3 md:text-base" : "text-[11px]")}
         style={timing(1.7)}
       >
         <span className="text-neutral-500">Wholesale price, per piece</span>
-        <span className="font-semibold text-neutral-800">From 30 pcs</span>
+        <span className="shrink-0 whitespace-nowrap font-semibold text-neutral-800">From 30 pcs</span>
       </div>
     </>
   );
 }
 
 function ProfitScene({ p }: { p: Demo }) {
+  const wide = useTourWide();
   const profit = p.retail - p.price;
-  const costShare = Math.round((p.price / p.retail) * 100);
+  const costShare = Math.round((p.price / Math.max(p.retail, 1)) * 100);
   return (
     <>
       <SceneHead crumb="Financial calculator" title="Check your profit first" />
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className={cn("mt-3 grid gap-2", wide ? "md:mt-6 md:flex-1 md:grid-cols-2 md:items-center md:gap-6" : "grid-cols-2")}>
+        <div className={cn("grid gap-2", wide ? "md:grid-cols-1 md:content-start md:gap-4" : "col-span-2 grid-cols-2")}>
         <Field label="Product cost (Rs)" d={0.15}>
           <Typed text={p.price.toLocaleString("en-US")} d={0.5} dur={0.4} />
         </Field>
         <Field label="Selling price (Rs)" d={0.25}>
           <Typed text={p.retail.toLocaleString("en-US")} d={1.1} dur={0.4} />
         </Field>
-      </div>
-      <div className="tour-pop mt-3 rounded-xl bg-emerald-50 p-3" style={timing(1.8)}>
+        </div>
+      <div className={cn("tour-pop rounded-xl bg-emerald-50", wide ? "mt-3 p-3 md:mt-0 md:p-6" : "col-span-2 mt-3 p-3")} style={timing(1.8)}>
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-[11px] text-emerald-800/70">Expected profit</p>
-            <p className="font-heading text-lg font-bold leading-tight text-emerald-700">
+            <p className={cn("font-heading font-bold leading-tight text-emerald-700", wide ? "text-lg md:text-4xl" : "text-lg")}>
               {formatRs(profit)} <span className="text-xs font-semibold">per piece</span>
             </p>
           </div>
           <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
-            {Math.round((profit / p.retail) * 100)}% margin
+            {p.retail > 0 ? Math.round((profit / p.retail) * 100) : 0}% margin
           </span>
         </div>
         <div className="mt-2.5 flex h-1.5 overflow-hidden rounded-full bg-emerald-500">
@@ -413,7 +461,8 @@ function ProfitScene({ p }: { p: Demo }) {
           <span className="font-semibold text-emerald-700">Profit {formatRs(profit)}</span>
         </div>
       </div>
-      <div className="tour-in mt-auto flex items-center gap-2.5 rounded-lg bg-neutral-50 p-2 text-[11px]" style={timing(2.6)}>
+      </div>
+      <div className={cn("tour-in mt-auto flex items-center gap-2.5 rounded-lg bg-neutral-50 p-2", wide ? "text-sm md:p-4 md:text-base" : "text-[11px]")} style={timing(2.6)}>
         <Thumb p={p} className="h-7 w-7 rounded-md" />
         <span className="min-w-0 flex-1 truncate text-neutral-600">{p.name}</span>
         <span className="shrink-0 font-semibold text-neutral-900">
@@ -425,20 +474,23 @@ function ProfitScene({ p }: { p: Demo }) {
 }
 
 function OrderScene({ p }: { p: Demo }) {
+  const wide = useTourWide();
   return (
     <>
       <SceneHead crumb="Catalogue" title="Place a wholesale order" />
-      <div className="tour-in mt-3 flex gap-3 rounded-xl border border-neutral-200 p-2.5" style={timing(0.1)}>
-        <Thumb p={p} className="h-14 w-14 rounded-lg" />
+      <div className={cn(wide && "md:mt-4 md:grid md:flex-1 md:grid-cols-2 md:items-center md:gap-6")}>
+      <div className={cn("tour-in mt-3 flex gap-3 rounded-xl border border-neutral-200 p-2.5", wide && "md:mt-0 md:p-4")} style={timing(0.1)}>
+        <Thumb p={p} className={cn("rounded-lg", wide ? "h-14 w-14 md:h-20 md:w-20 md:rounded-xl" : "h-14 w-14")} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-semibold">{p.name}</p>
-          <p className="mt-0.5 truncate text-[11px] text-neutral-500">{p.category}</p>
-          <p className="mt-1 font-heading text-sm font-bold text-primary">
+          <p className={cn("truncate font-semibold", wide ? "text-[13px] md:text-xl" : "text-[13px]")}>{p.name}</p>
+          <p className={cn("mt-0.5 truncate text-neutral-500", wide ? "text-[11px] md:text-sm" : "text-[11px]")}>{p.category}</p>
+          <p className={cn("mt-1 font-heading font-bold text-primary", wide ? "text-sm md:text-2xl" : "text-sm")}>
             {formatRs(p.price)} <span className="text-[11px] font-medium text-neutral-500">/ pc</span>
           </p>
         </div>
       </div>
-      <div className="mt-3 space-y-2 text-[12px]">
+      <div className={cn("flex min-h-0 flex-1 flex-col", wide && "md:justify-center")}>
+      <div className={cn("mt-3 space-y-2", wide ? "text-[12px] md:mt-0 md:space-y-4 md:text-base" : "text-[12px]")}>
         <Line label="Quantity" d={0.3}>
           <span className="flex items-center gap-2.5 rounded-lg border border-neutral-200 px-1.5 py-0.5 font-semibold">
             <Minus className="h-3 w-3 text-neutral-400" />
@@ -457,6 +509,8 @@ function OrderScene({ p }: { p: Demo }) {
         </Line>
       </div>
       <ClickButton idle="Place order" done="Order placed" at={2.3} icon={Package} />
+      </div>
+      </div>
     </>
   );
 }
@@ -469,44 +523,48 @@ const TRACK_STEPS = [
 ];
 
 function TrackScene({ p }: { p: Demo }) {
+  const wide = useTourWide();
   return (
     <>
       <SceneHead crumb="Track order" title="Dispatched within 48 hours" />
-      <div className="tour-in mt-3 flex items-center gap-2.5 rounded-xl bg-neutral-50 p-2" style={timing(0.1)}>
-        <Thumb p={p} className="h-9 w-9 rounded-lg" />
+      <div className={cn("mt-3", wide && "md:mt-4 md:grid md:flex-1 md:grid-cols-2 md:items-center md:gap-6")}>
+      <div className={cn("tour-in flex items-center gap-2.5 rounded-xl bg-neutral-50 p-2", wide && "md:gap-4 md:p-4")} style={timing(0.1)}>
+        <Thumb p={p} className={cn("rounded-lg", wide ? "h-9 w-9 md:h-16 md:w-16 md:rounded-xl" : "h-9 w-9")} />
         <div className="min-w-0">
-          <p className="truncate text-[12px] font-semibold">{p.name}</p>
-          <p className="text-[11px] text-neutral-500">
+          <p className={cn("truncate font-semibold", wide ? "text-[12px] md:text-xl" : "text-[12px]")}>{p.name}</p>
+          <p className={cn("text-neutral-500", wide ? "text-[11px] md:mt-1 md:text-base" : "text-[11px]")}>
             {p.moq} pcs · {formatRs(p.moq * p.price)}
           </p>
         </div>
       </div>
-      <ol className="mt-4">
+      <ol className={cn("mt-4", wide && "md:mt-0")}>
         {TRACK_STEPS.map((s, i) => {
           const at = 0.35 + i * 0.7;
           return (
-            <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
+            <li key={s.label} className={cn("relative flex gap-3 last:pb-0", wide ? "pb-3 md:gap-4 md:pb-3" : "pb-3")}>
               {i < TRACK_STEPS.length - 1 && (
-                <span className="absolute bottom-0 left-[11px] top-6 w-0.5 bg-neutral-200">
+                <span className={cn("absolute bottom-0 w-0.5 bg-neutral-200", wide ? "left-[11px] top-6 md:left-[15px] md:top-8" : "left-[11px] top-6")}>
                   <span className="tour-fill-y block h-full w-full bg-emerald-500" style={timing(at + 0.25, 0.4)} />
                 </span>
               )}
-              <span className="tour-pop relative grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-500 text-white" style={timing(at)}>
+              <span className={cn("tour-pop relative grid shrink-0 place-items-center rounded-full bg-emerald-500 text-white", wide ? "h-6 w-6 md:h-8 md:w-8" : "h-6 w-6")} style={timing(at)}>
                 <Check className="h-3.5 w-3.5" />
               </span>
               <span className="tour-in min-w-0" style={timing(at)}>
-                <span className="block truncate text-[12px] font-semibold leading-6">{s.label}</span>
-                <span className="-mt-1 block truncate text-[11px] text-neutral-500">{s.note}</span>
+                <span className={cn("block truncate font-semibold leading-6", wide ? "text-[12px] md:text-lg md:leading-8" : "text-[12px]")}>{s.label}</span>
+                <span className={cn("-mt-1 block truncate text-neutral-500", wide ? "text-[11px] md:text-sm" : "text-[11px]")}>{s.note}</span>
               </span>
             </li>
           );
         })}
       </ol>
+      </div>
     </>
   );
 }
 
 function ConnectScene() {
+  const wide = useTourWide();
   return (
     <>
       <SceneHead crumb="Integrations" title="Connect your Shopify store" />
@@ -531,24 +589,35 @@ function ConnectScene() {
           </span>
         </span>
       </div>
-      <Field label="Store domain" d={0.3} className="mt-2.5">
+      <Field label="Store domain" d={0.3} className="mt-2">
         <Typed text={SHOP_DOMAIN} d={0.6} dur={1.2} />
       </Field>
-      <Field label="Admin API access token" d={0.45} className="mt-2.5">
+      <Field label="Admin API access token" d={0.45} className="mt-2">
         <Typed text="shpat_••••••••••••••••" d={1.9} dur={0.7} />
       </Field>
-      <ClickButton idle="Connect store" done="Store connected" at={3} icon={Link2} />
+      {wide && (
+        <ul className="mt-2 grid gap-1.5 text-sm text-neutral-600 md:grid-cols-3">
+          {["Sync products", "Publish listings", "Keep stock updated"].map((item, i) => (
+            <li key={item} className="tour-in rounded-lg bg-neutral-50 px-3 py-1.5" style={timing(2.2 + i * 0.15)}>
+              {item}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ClickButton idle="Connect store" done="Store connected" at={3} icon={Link2} full />
     </>
   );
 }
 
 function ListScene({ p }: { p: Demo }) {
+  const wide = useTourWide();
+  const blurb = `${p.name} for everyday use. Clear photos, a short title, and the selling price are ready to publish.`;
   return (
     <>
       <SceneHead crumb="My AI listings" title="Write a listing, then publish" />
-      <div className="mt-3 flex gap-3">
+      <div className={cn("mt-3 flex gap-3", wide && "md:gap-5")}>
         <span className="tour-in" style={timing(0.1)}>
-          <Thumb p={p} className="h-[88px] w-[88px] rounded-xl" />
+          <Thumb p={p} className={cn("rounded-xl", wide ? "h-[72px] w-[72px] md:h-[96px] md:w-[96px]" : "h-[88px] w-[88px]")} />
         </span>
         <div className="min-w-0 flex-1">
           <span
@@ -558,24 +627,36 @@ function ListScene({ p }: { p: Demo }) {
             <Sparkles className="h-3 w-3" />
             AI generated listing
           </span>
-          <p className="mt-1.5 overflow-hidden text-[13px] font-semibold">
+          <p className={cn("mt-1.5 overflow-hidden font-semibold", wide ? "text-[13px] md:text-lg" : "text-[13px]")}>
             <Typed text={shorten(p.name, 34)} d={0.55} dur={1} />
           </p>
-          <div className="mt-2 space-y-1.5">
-            {["w-full", "w-[90%]", "w-[65%]"].map((w, i) => (
-              <span key={w} className={cn("tour-fill-x block h-1.5 rounded-full bg-neutral-200", w)} style={timing(1.5 + i * 0.2, 0.5)} />
-            ))}
-          </div>
+          <p className="tour-in mt-1.5 line-clamp-2 text-[12px] leading-5 text-neutral-600 md:text-sm" style={timing(1.4)}>
+            {blurb}
+          </p>
         </div>
       </div>
-      <div className="tour-in mt-3 grid grid-cols-2 gap-2 text-[11px]" style={timing(2.1)}>
+      <div className="tour-in mt-3 grid grid-cols-3 gap-2 text-[11px] md:text-sm" style={timing(1.8)}>
+        <div className="rounded-lg bg-neutral-50 px-2.5 py-2">
+          <p className="text-neutral-500">Category</p>
+          <p className="truncate font-semibold text-neutral-900">{p.category}</p>
+        </div>
+        <div className="rounded-lg bg-neutral-50 px-2.5 py-2">
+          <p className="text-neutral-500">Your cost</p>
+          <p className="font-heading font-bold">{formatRs(p.price)}</p>
+        </div>
+        <div className="rounded-lg bg-neutral-50 px-2.5 py-2">
+          <p className="text-neutral-500">Minimum order</p>
+          <p className="font-heading font-bold">{p.moq} pcs</p>
+        </div>
+      </div>
+      <div className="tour-in mt-2 grid grid-cols-2 gap-2 text-[11px] md:text-sm" style={timing(2.1)}>
         <div className="rounded-lg bg-neutral-50 px-2.5 py-2">
           <p className="text-neutral-500">Your selling price</p>
-          <p className="font-heading text-[13px] font-bold">{formatRs(p.retail)}</p>
+          <p className="font-heading text-[13px] font-bold md:text-base">{formatRs(p.retail)}</p>
         </div>
         <div className="rounded-lg bg-emerald-50 px-2.5 py-2">
           <p className="text-emerald-700/80">Profit per piece</p>
-          <p className="font-heading text-[13px] font-bold text-emerald-700">{formatRs(p.retail - p.price)}</p>
+          <p className="font-heading text-[13px] font-bold text-emerald-700 md:text-base">{formatRs(p.retail - p.price)}</p>
         </div>
       </div>
       <ClickButton idle="Post to Shopify" done="Live on your store" at={3} icon={ShoppingBag} />
@@ -611,6 +692,9 @@ function InvoiceScene({ p }: { p: Demo }) {
           <span className="font-semibold text-neutral-900">Total</span>
           <span className="font-heading text-[13px] font-bold text-neutral-950">{formatRs(total)}</span>
         </div>
+        <p className="tour-in mt-2 text-neutral-500" style={timing(2.2)}>
+          Print it or save it as a PDF for the customer.
+        </p>
       </div>
       <ClickButton idle="Print invoice" done="Invoice ready" at={3} icon={Printer} />
     </>

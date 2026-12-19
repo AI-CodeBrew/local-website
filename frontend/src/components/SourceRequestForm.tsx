@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { MessageCircle } from "lucide-react";
 import { QtyInput, MIN_ORDER_QTY } from "@/components/QtyInput";
 import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 import { cn } from "@/lib/utils";
@@ -12,7 +11,7 @@ import { cn } from "@/lib/utils";
  */
 export function SourceRequestForm({
   initialProduct = "",
-  hint = `Can't find it in the catalogue? Our team in Guangzhou, Yiwu and Shenzhen can source it — from ${MIN_ORDER_QTY} pieces.`,
+  hint = `Can't find the product? Our team in China will find it for you. From ${MIN_ORDER_QTY} pieces.`,
   tone = "dark",
 }: {
   initialProduct?: string;
@@ -24,7 +23,7 @@ export function SourceRequestForm({
   const box = light ? "ring-1 ring-neutral-300 shadow-sm" : "shadow-lg";
   const errorText = light ? "text-red-600" : "text-red-300";
   const [product, setProduct] = useState(initialProduct);
-  const [qty, setQty] = useState(100);
+  const [qty, setQty] = useState(MIN_ORDER_QTY);
   const [chat, setChat] = useState<"opened" | "unavailable" | null>(null);
   const [error, setError] = useState("");
 
@@ -55,7 +54,7 @@ export function SourceRequestForm({
               setProduct(e.target.value);
               setChat(null);
             }}
-            placeholder="Product name, or paste a link"
+            placeholder="Paste a link or describe the product"
             aria-invalid={!!error}
             className={cn(
               "h-14 w-full rounded-full bg-white px-6 text-[15px] text-neutral-900 outline-none transition-shadow placeholder:text-neutral-500 focus:ring-2 focus:ring-primary/70 sm:h-[60px]",
@@ -72,8 +71,7 @@ export function SourceRequestForm({
             type="submit"
             className="flex h-14 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-primary px-6 font-heading text-sm font-bold text-primary-foreground shadow-lg transition-colors hover:bg-accent-hover sm:h-[60px] sm:flex-none sm:px-8 sm:text-base"
           >
-            <MessageCircle className="h-4 w-4" aria-hidden />
-            Get a quote
+            Submit
           </button>
         </div>
       </div>

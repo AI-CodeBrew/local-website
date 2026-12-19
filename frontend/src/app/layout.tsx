@@ -42,6 +42,8 @@ export const metadata: Metadata = {
   },
 };
 
+const CRISP_WEBSITE_ID = process.env.NEXT_PUBLIC_CRISP_WEBSITE_ID;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -60,6 +62,14 @@ export default function RootLayout({
         <link rel="icon" href="/icon-512x512.png" sizes="512x512" type="image/png" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
         <link rel="shortcut icon" href="/favicon.ico" />
+        {CRISP_WEBSITE_ID ? (
+          <script
+            type="text/javascript"
+            dangerouslySetInnerHTML={{
+              __html: `window.$crisp=[];window.CRISP_WEBSITE_ID=${JSON.stringify(CRISP_WEBSITE_ID)};(function(){d=document;s=d.createElement("script");s.src="https://client.crisp.chat/l.js";s.async=1;d.getElementsByTagName("head")[0].appendChild(s);})();`,
+            }}
+          />
+        ) : null}
       </head>
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <Providers>

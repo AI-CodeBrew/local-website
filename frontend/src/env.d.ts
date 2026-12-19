@@ -10,3 +10,9 @@ namespace NodeJS {
     NEXT_PUBLIC_CRISP_WEBSITE_ID?: string;
   }
 }
+
+interface Window {
+  /** Crisp command queue, created by the snippet in the root layout. */
+  $crisp?: unknown;
+  CRISP_WEBSITE_ID?: string;
+}

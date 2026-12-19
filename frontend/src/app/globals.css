@@ -439,14 +439,6 @@
   pointer-events: none;
 }
 
-/* Support button (CrispChat.tsx): ours shows while the chat is closed, Crisp's own while it's open. */
-#crisp-chatbox [role="button"][data-maximized="false"] {
-  visibility: hidden !important;
-}
-body:has(#crisp-chatbox [role="button"][data-maximized="true"]) .support-button {
-  visibility: hidden;
-}
-
 /* An arrow that points the way down */
 @keyframes nudge-down {
   50% {

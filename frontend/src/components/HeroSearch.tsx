@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -9,24 +8,13 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  PackageSearch,
-  Search,
-  X,
-} from "lucide-react";
+import { ArrowRight, Loader2, Search, X } from "lucide-react";
 import { ProductMedia } from "@/components/ProductMedia";
-import { SourceRequestForm } from "@/components/SourceRequestForm";
+import { MIN_ORDER_QTY } from "@/components/QtyInput";
 import {
   fetchLatestProducts,
   fetchSearchIndex,
@@ -35,27 +23,15 @@ import {
   topCategories,
   type SearchItem,
 } from "@/lib/productSearch";
+import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 import { cn } from "@/lib/utils";
 
 const MAX_RESULTS = 6;
 const LATEST_COUNT = 24;
 
-// Warm dark glass, so the panel stands out on the hero photo. The active tab uses the
-// panel's top colour so the two read as one piece.
-const PANEL_TOP = "hsl(20 22% 14% / 0.88)";
-const PANEL_BOTTOM = "hsl(20 16% 24% / 0.78)";
-const TAB_IDLE = "hsl(20 22% 14% / 0.55)";
-
 type Tab = "search" | "source";
 
 const rupees = (n: number) => `Rs ${Math.round(n).toLocaleString()}`;
-
-/** Shortens a product name for the rotating placeholder, at a word boundary. */
-function shortName(name: string, max = 26): string {
-  if (name.length <= max) return name;
-  const cut = name.slice(0, max);
-  return `${cut.slice(0, cut.lastIndexOf(" ") > 10 ? cut.lastIndexOf(" ") : max).trim()}…`;
-}
 
 function catalogueUrl(query: string, category: string): string {
   const params = new URLSearchParams();
@@ -66,112 +42,108 @@ function catalogueUrl(query: string, category: string): string {
 }
 
 /**
- * The home page's search console: instant search over the catalogue, a "source it for me"
- * request that opens the live chat, and the newest products from the catalogue.
- * `aside` is shown on the tab row, to the right of the tabs.
+ * The home page search: a small Search / Request toggle, one box for both modes,
+ * and the trending category chips under it.
  */
-export function HeroSearch({ aside }: { aside?: ReactNode }) {
+export function HeroSearch() {
   const [tab, setTab] = useState<Tab>("search");
-  const [sourceDraft, setSourceDraft] = useState("");
-  // "Source it for me" glows until it has been opened once.
-  const [sourceSeen, setSourceSeen] = useState(false);
+  const [category, setCategory] = useState("");
   const tabsId = useId();
 
-  const openTab = (next: Tab) => {
-    setTab(next);
-    if (next === "source") setSourceSeen(true);
-  };
-
-  // The same products, in the same order, that members see in their catalogue.
   const latest = useQuery({
     queryKey: ["latest-products", LATEST_COUNT],
     queryFn: () => fetchLatestProducts(LATEST_COUNT),
     staleTime: 60_000,
   });
   const latestItems = useMemo(() => latest.data ?? [], [latest.data]);
+  const popular = useMemo(() => topCategories(latestItems, 5), [latestItems]);
 
-  const askToSource = (what: string) => {
-    setSourceDraft(what);
-    openTab("source");
+  const pickCategory = (next: string) => {
+    setTab("search");
+    setCategory(current => (current === next ? "" : next));
   };
 
   return (
-    <div>
-      {/* On large screens `aside` sits at the right end of the tab row, clear of the panel;
-          on smaller ones it goes above the tabs, so the tabs stay joined to the panel. */}
-      <div className="flex flex-col gap-8 lg:flex-row-reverse lg:items-end lg:justify-between lg:gap-6">
-        {aside && <div className="lg:pb-3">{aside}</div>}
-        <div role="tablist" aria-label="Find products" className="flex gap-1">
-          {(
-            [
-              ["search", Search, "Search product", "Search"],
-              ["source", PackageSearch, "Source it for me", "Source it"],
-            ] as const
-          ).map(([key, Icon, label, shortLabel]) => {
-            const attention = key === "source" && tab !== "source" && !sourceSeen;
-            return (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                id={`${tabsId}-${key}`}
-                aria-selected={tab === key}
-                aria-label={label}
-                aria-controls={`${tabsId}-${key}-panel`}
-                onClick={() => openTab(key)}
-                style={{ backgroundColor: tab === key ? PANEL_TOP : TAB_IDLE }}
-                className={cn(
-                  "flex items-center gap-2 rounded-t-2xl px-5 py-3 font-heading text-sm font-bold backdrop-blur-md transition-colors sm:px-7 sm:py-3.5 sm:text-base",
-                  tab === key || attention ? "text-white" : "text-white/60 hover:text-white",
-                  attention && "attention-tab",
-                )}
-              >
-                <Icon className={cn("h-4 w-4 sm:h-[18px] sm:w-[18px]", (tab === key || attention) && "text-primary")} aria-hidden />
-                <span className="sm:hidden" aria-hidden>
-                  {shortLabel}
-                </span>
-                <span className="hidden sm:inline">{label}</span>
-                {attention && (
-                  <span className="relative flex h-2 w-2" aria-hidden>
-                    <span className="absolute inset-0 animate-ping rounded-full bg-primary" />
-                    <span className="relative h-2 w-2 rounded-full bg-primary" />
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+    <div className="flex w-full flex-col items-center gap-6">
+      <div role="tablist" aria-label="Find products" className="inline-flex h-10 items-center rounded-full bg-white/10 p-0.5">
+        {(
+          [
+            ["search", "Search"],
+            ["source", "Request a product"],
+          ] as const
+        ).map(([key, label]) => {
+          const selected = tab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              id={`${tabsId}-${key}`}
+              aria-selected={selected}
+              aria-controls={`${tabsId}-panel`}
+              onClick={() => setTab(key)}
+              className={cn(
+                "h-9 rounded-full px-4 text-[14px] font-medium transition-colors",
+                selected ? "bg-white text-neutral-950" : "bg-transparent text-white/55 hover:text-white/80",
+              )}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
 
-      <div
-        className="rounded-3xl rounded-tl-none p-4 shadow-[0_30px_70px_-30px_rgba(0,0,0,0.6)] backdrop-blur-md sm:p-6"
-        style={{ backgroundImage: `linear-gradient(to bottom, ${PANEL_TOP}, ${PANEL_BOTTOM})` }}
-      >
-        <div role="tabpanel" id={`${tabsId}-search-panel`} aria-labelledby={`${tabsId}-search`} hidden={tab !== "search"}>
-          <SearchTab examples={latestItems} onAskToSource={askToSource} />
-        </div>
-        <div role="tabpanel" id={`${tabsId}-source-panel`} aria-labelledby={`${tabsId}-source`} hidden={tab !== "source"}>
-          {tab === "source" && <SourceRequestForm key={sourceDraft} initialProduct={sourceDraft} />}
-        </div>
-
-        <ProductStrip items={latestItems} loading={latest.isPending} failed={latest.isError} />
+      <div role="tabpanel" id={`${tabsId}-panel`} aria-labelledby={`${tabsId}-${tab}`} className="w-full">
+        {tab === "search" ? (
+          <SearchBox examples={latestItems} category={category} onCategory={setCategory} onAskToSource={() => setTab("source")} />
+        ) : (
+          <RequestBox />
+        )}
       </div>
+
+      {popular.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span className="text-xs text-white/60">Trending:</span>
+          {popular.map(c => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => pickCategory(c)}
+              className={cn(
+                "h-8 rounded-full border px-3 text-xs transition-colors",
+                category === c && tab === "search"
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-white/15 bg-white/10 text-white/85 hover:border-white/30 hover:bg-white/20 hover:text-white",
+              )}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function SearchTab({ examples: exampleItems, onAskToSource }: { examples: SearchItem[]; onAskToSource: (q: string) => void }) {
+function SearchBox({
+  examples,
+  category,
+  onCategory,
+  onAskToSource,
+}: {
+  examples: SearchItem[];
+  category: string;
+  onCategory: (category: string) => void;
+  onAskToSource: () => void;
+}) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
   const [open, setOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
-  // The full search list is only fetched once the visitor shows interest, to keep the page light.
   const [wantIndex, setWantIndex] = useState(false);
-  const [placeholderAt, setPlaceholderAt] = useState(0);
 
   const index = useQuery({
     queryKey: ["product-search-index"],
@@ -183,21 +155,17 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
   const items: SearchItem[] = useMemo(() => index.data ?? [], [index.data]);
   const results = useMemo(() => searchProducts(items, query, category), [items, query, category]);
   const shown = results.slice(0, MAX_RESULTS);
-  const allCategories = useMemo(() => topCategories(items.length ? items : exampleItems, 50), [items, exampleItems]);
-  const popular = allCategories.slice(0, 5);
-  const examples = useMemo(() => exampleItems.slice(0, 6).map(p => shortName(p.name)), [exampleItems]);
-
   const hasInput = query.trim().length > 0 || category !== "";
   const showList = open && hasInput;
 
-  // Rotate example searches in the placeholder while the box is idle.
   useEffect(() => {
-    if (focused || query || examples.length < 2) return;
-    const id = setInterval(() => setPlaceholderAt(i => i + 1), 3500);
-    return () => clearInterval(id);
-  }, [focused, query, examples.length]);
+    if (!category) return;
+    setWantIndex(true);
+    setOpen(true);
+    setActive(-1);
+    inputRef.current?.focus();
+  }, [category]);
 
-  // If the visitor typed before the page finished loading, pick up what they typed.
   useEffect(() => {
     const el = inputRef.current;
     if (!el?.value) return;
@@ -208,7 +176,6 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
     });
   }, []);
 
-  // "/" anywhere on the page jumps to the search box.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -221,10 +188,6 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
-
-  const placeholder = examples.length
-    ? `Try “${examples[placeholderAt % examples.length]}”`
-    : "Find the product you're looking for";
 
   const goToResults = () => {
     if (!hasInput) {
@@ -259,338 +222,250 @@ function SearchTab({ examples: exampleItems, onAskToSource }: { examples: Search
     }
   };
 
-  const pickCategory = (c: string) => {
-    setWantIndex(true);
-    setCategory(c);
-    setQuery("");
-    setActive(-1);
-    setOpen(true);
-    inputRef.current?.focus();
-  };
-
   return (
-    <div onPointerEnter={() => setWantIndex(true)}>
-      <form role="search" onSubmit={onSubmit} className="relative">
-        <div
-          className={cn(
-            "flex h-14 items-center rounded-full bg-white px-1.5 shadow-lg ring-2 transition-shadow sm:h-[60px] sm:pl-2",
-            focused ? "ring-primary/70" : "ring-transparent",
-          )}
+    <form role="search" onSubmit={onSubmit} className="relative w-full" onPointerEnter={() => setWantIndex(true)}>
+      <div
+        className={cn(
+          "flex h-14 items-center rounded-full bg-white pl-5 pr-1.5 shadow-lg ring-2 transition-shadow",
+          focused ? "ring-primary/70" : "ring-transparent",
+        )}
+      >
+        <Search className="mr-3 h-4 w-4 shrink-0 text-neutral-500" aria-hidden />
+        <input
+          ref={inputRef}
+          type="search"
+          role="combobox"
+          aria-label="Search products"
+          aria-expanded={showList}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
+          autoComplete="off"
+          enterKeyHint="search"
+          value={query}
+          placeholder="Type a product name"
+          onChange={e => {
+            setQuery(e.target.value);
+            setWantIndex(true);
+            setOpen(true);
+            setActive(-1);
+          }}
+          onFocus={() => {
+            setFocused(true);
+            setWantIndex(true);
+            if (hasInput) setOpen(true);
+          }}
+          onBlur={() => {
+            setFocused(false);
+            setOpen(false);
+            setActive(-1);
+          }}
+          onKeyDown={onKeyDown}
+          className="h-full min-w-0 flex-1 bg-transparent pr-2 text-[15px] text-neutral-900 outline-none placeholder:text-neutral-500 [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query ? (
+          <button
+            type="button"
+            onMouseDown={e => e.preventDefault()}
+            onClick={() => {
+              setQuery("");
+              onCategory("");
+              setActive(-1);
+              inputRef.current?.focus();
+            }}
+            className="mr-1 rounded-full p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+            aria-label="Clear search"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : null}
+        <button
+          type="submit"
+          onMouseDown={e => e.preventDefault()}
+          className="flex h-11 shrink-0 items-center rounded-full bg-primary px-5 font-heading text-sm font-bold text-primary-foreground transition-colors hover:bg-accent-hover"
         >
-          <label className="relative hidden h-full shrink-0 items-center sm:flex">
-            <span className="sr-only">Category</span>
-            <select
-              value={category}
-              onChange={e => pickCategory(e.target.value)}
-              onFocus={() => setWantIndex(true)}
-              className="h-full max-w-[190px] cursor-pointer appearance-none rounded-l-full bg-transparent py-0 pl-5 pr-9 font-heading text-sm font-bold text-neutral-900 outline-none"
-            >
-              <option value="">All categories</option>
-              {allCategories.map(c => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-neutral-500" aria-hidden />
-          </label>
-          <span className="hidden h-7 w-px shrink-0 bg-neutral-200 sm:block" aria-hidden />
+          Search
+        </button>
+      </div>
 
-          <div className="relative flex h-full min-w-0 flex-1 items-center">
-            <Search className="pointer-events-none absolute left-3.5 h-4 w-4 text-neutral-500 sm:left-4" aria-hidden />
-            <input
-              ref={inputRef}
-              type="search"
-              role="combobox"
-              aria-label="Search products"
-              aria-expanded={showList}
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-activedescendant={showList && active >= 0 ? `${listId}-${active}` : undefined}
-              autoComplete="off"
-              enterKeyHint="search"
-              value={query}
-              placeholder={placeholder}
-              onChange={e => {
-                setQuery(e.target.value);
-                setWantIndex(true);
-                setOpen(true);
-                setActive(-1);
-              }}
-              onFocus={() => {
-                setFocused(true);
-                setWantIndex(true);
-                if (hasInput) setOpen(true);
-              }}
-              onBlur={() => {
-                setFocused(false);
-                setOpen(false);
-                setActive(-1);
-              }}
-              onKeyDown={onKeyDown}
-              className="h-full w-full min-w-0 bg-transparent pl-10 pr-9 text-[15px] text-neutral-900 outline-none placeholder:text-neutral-500 sm:pl-11 [&::-webkit-search-cancel-button]:hidden"
-            />
-            {query ? (
+      {showList && (
+        <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-white text-left text-neutral-900 shadow-[0_24px_50px_-20px_rgba(0,0,0,0.55)]">
+          {index.isPending || (index.isFetching && !index.data) ? (
+            <p className="flex items-center gap-2 px-5 py-4 text-sm text-neutral-500">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              Searching the catalogue…
+            </p>
+          ) : index.isError ? (
+            <p className="px-5 py-4 text-sm text-neutral-500">
+              Search isn&apos;t available right now.{" "}
+              <Link href="/products" className="font-semibold text-primary hover:underline">
+                Open the catalogue
+              </Link>
+            </p>
+          ) : shown.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+              <p className="text-sm text-neutral-500">
+                No products match <span className="font-semibold text-neutral-900">“{query.trim() || category}”</span>
+                {category && query.trim() ? ` in ${category}` : ""}.
+              </p>
               <button
                 type="button"
                 onMouseDown={e => e.preventDefault()}
-                onClick={() => {
-                  setQuery("");
-                  setActive(-1);
-                  inputRef.current?.focus();
-                }}
-                className="absolute right-1.5 rounded-full p-1.5 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
-                aria-label="Clear search"
+                onClick={onAskToSource}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/15"
               >
-                <X className="h-4 w-4" />
+                We can source it <ArrowRight className="h-3.5 w-3.5" aria-hidden />
               </button>
-            ) : (
-              !focused && (
-                <kbd
-                  className="pointer-events-none absolute right-3 hidden rounded-md border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-[11px] text-neutral-500 md:block"
-                  aria-hidden
-                >
-                  /
-                </kbd>
-              )
-            )}
-          </div>
-
-          <button
-            type="submit"
-            onMouseDown={e => e.preventDefault()}
-            className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 font-heading text-sm font-bold text-primary-foreground transition-colors hover:bg-accent-hover sm:h-12 sm:px-8 sm:text-base"
-            aria-label="Search"
-          >
-            <Search className="h-4 w-4 sm:hidden" aria-hidden />
-            <span className="hidden sm:inline">Search</span>
-          </button>
-        </div>
-
-        {showList && (
-          <div className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl bg-white text-neutral-900 shadow-[0_24px_50px_-20px_rgba(0,0,0,0.55)]">
-            {index.isPending || (index.isFetching && !index.data) ? (
-              <p className="flex items-center gap-2 px-5 py-4 text-sm text-neutral-500">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                Searching the catalogue…
-              </p>
-            ) : index.isError ? (
-              <p className="px-5 py-4 text-sm text-neutral-500">
-                Search isn&apos;t available right now.{" "}
-                <Link href="/products" className="font-semibold text-primary hover:underline">
-                  Open the catalogue
-                </Link>
-              </p>
-            ) : shown.length === 0 ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                <p className="text-sm text-neutral-500">
-                  No products match <span className="font-semibold text-neutral-900">“{query.trim() || category}”</span>
-                  {category && query.trim() ? ` in ${category}` : ""}.
-                </p>
-                <button
-                  type="button"
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => onAskToSource(query.trim() || category)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/15"
-                >
-                  We can source it <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-                </button>
-              </div>
-            ) : (
-              <>
-                <ul id={listId} role="listbox" aria-label="Matching products" className="max-h-[360px] overflow-y-auto py-1.5">
-                  {shown.map((p, i) => (
-                    <li
-                      key={p.id}
-                      id={`${listId}-${i}`}
-                      role="option"
-                      aria-selected={i === active}
-                      onMouseDown={e => e.preventDefault()}
-                      onMouseEnter={() => setActive(i)}
+            </div>
+          ) : (
+            <>
+              <ul id={listId} role="listbox" aria-label="Matching products" className="max-h-[360px] overflow-y-auto py-1.5">
+                {shown.map((p, i) => (
+                  <li
+                    key={p.id}
+                    id={`${listId}-${i}`}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseDown={e => e.preventDefault()}
+                    onMouseEnter={() => setActive(i)}
+                  >
+                    <Link
+                      href={`/products/${p.slug}`}
+                      tabIndex={-1}
+                      onClick={() => setOpen(false)}
+                      className={cn("mx-1.5 flex items-center gap-3 rounded-xl px-3 py-2", i === active && "bg-primary/[0.08]")}
                     >
-                      <Link
-                        href={`/products/${p.slug}`}
-                        tabIndex={-1}
-                        onClick={() => setOpen(false)}
-                        className={cn("mx-1.5 flex items-center gap-3 rounded-xl px-3 py-2", i === active && "bg-primary/[0.08]")}
-                      >
-                        <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
-                          {p.image && (
-                            <ProductMedia src={p.image} alt="" loading="lazy" className="h-full w-full object-cover" />
+                      <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-neutral-100">
+                        {p.image && <ProductMedia src={p.image} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm">
+                          {highlight(p.name, query).map((part, k) =>
+                            part.match ? (
+                              <mark key={k} className="bg-transparent font-bold text-neutral-900">
+                                {part.text}
+                              </mark>
+                            ) : (
+                              <span key={k}>{part.text}</span>
+                            ),
                           )}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm">
-                            {highlight(p.name, query).map((part, k) =>
-                              part.match ? (
-                                <mark key={k} className="bg-transparent font-bold text-neutral-900">
-                                  {part.text}
-                                </mark>
-                              ) : (
-                                <span key={k}>{part.text}</span>
-                              ),
-                            )}
-                          </span>
-                          <span className="block truncate text-xs text-neutral-500">{p.category}</span>
-                        </span>
-                        <span className="shrink-0 font-heading text-sm font-bold text-primary">{rupees(p.pricePerPc)}</span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={goToResults}
-                  className="flex w-full items-center justify-between border-t border-neutral-100 px-5 py-3 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary/[0.05]"
-                >
-                  <span>
-                    See all {results.length.toLocaleString()} result{results.length === 1 ? "" : "s"}
-                    {query.trim() ? ` for “${query.trim()}”` : ` in ${category}`}
-                  </span>
-                  <ArrowRight className="h-4 w-4" aria-hidden />
-                </button>
-              </>
-            )}
-          </div>
-        )}
-      </form>
-
-      {popular.length > 0 && (
-        <div className="mt-3.5 flex flex-wrap items-center gap-2 px-1">
-          <span className="text-xs text-white/60">Trendy:</span>
-          {popular.map(c => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => pickCategory(c)}
-              className={cn(
-                "rounded-full border px-3 py-1 text-xs transition-colors",
-                category === c
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-white/15 bg-white/10 text-white/85 hover:border-white/30 hover:bg-white/20 hover:text-white",
-              )}
-            >
-              {c}
-            </button>
-          ))}
+                        <span className="block truncate text-xs text-neutral-500">{p.category}</span>
+                      </span>
+                      <span className="shrink-0 font-heading text-sm font-bold text-primary">{rupees(p.pricePerPc)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onMouseDown={e => e.preventDefault()}
+                onClick={goToResults}
+                className="flex w-full items-center justify-between border-t border-neutral-100 px-5 py-3 text-left text-sm font-semibold text-primary transition-colors hover:bg-primary/[0.05]"
+              >
+                <span>
+                  See all {results.length.toLocaleString()} result{results.length === 1 ? "" : "s"}
+                  {query.trim() ? ` for “${query.trim()}”` : ` in ${category}`}
+                </span>
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </button>
+            </>
+          )}
         </div>
       )}
-    </div>
+      <span className="sr-only">{examples.length} products ready to search</span>
+    </form>
   );
 }
 
-// 2 cards on phones, then 3, 4, 5 and 6 as the screen widens (gaps: 12px, then 16px).
-const CARD_WIDTH =
-  "w-[calc((100%-12px)/2)] sm:w-[calc((100%-32px)/3)] md:w-[calc((100%-48px)/4)] lg:w-[calc((100%-64px)/5)] xl:w-[calc((100%-80px)/6)]";
+function RequestBox() {
+  const [product, setProduct] = useState("");
+  const [qty, setQty] = useState(MIN_ORDER_QTY);
+  const [error, setError] = useState("");
+  const [chat, setChat] = useState<"opened" | "unavailable" | null>(null);
 
-function ProductStrip({ items, loading, failed }: { items: SearchItem[]; loading: boolean; failed: boolean }) {
-  const scroller = useRef<HTMLDivElement | null>(null);
-  const [canPrev, setCanPrev] = useState(false);
-  const [canNext, setCanNext] = useState(false);
-
-  const update = useCallback(() => {
-    const el = scroller.current;
-    if (!el) return;
-    setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
-  }, []);
-
-  const attach = useCallback(
-    (el: HTMLDivElement | null) => {
-      scroller.current = el;
-      if (!el) return;
-      update();
-      const ro = new ResizeObserver(update);
-      ro.observe(el);
-      return () => ro.disconnect();
-    },
-    [update],
-  );
-
-  const page = (dir: 1 | -1) => {
-    const el = scroller.current;
-    if (el) el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const what = product.trim();
+    if (!what) {
+      setError("Tell us what you're looking for.");
+      return;
+    }
+    setError("");
+    openSupportChat(`Hi! Please source this for me.\nProduct: ${what}\nQuantity: ${qty} pcs`);
+    setChat("opened");
+    window.setTimeout(() => {
+      if (!isSupportChatReady()) setChat("unavailable");
+    }, 4000);
   };
 
-  if (failed || (!loading && items.length === 0)) return null;
-
   return (
-    <section aria-label="Latest products" className="mt-5 sm:mt-6">
-      <div
-        ref={attach}
-        onScroll={update}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] sm:gap-4 [&::-webkit-scrollbar]:hidden"
-      >
-        {loading
-          ? Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className={cn("shrink-0", CARD_WIDTH)} aria-hidden>
-                <div className="aspect-square animate-pulse rounded-2xl bg-white/10" />
-                <div className="mx-auto mt-3 h-3 w-3/4 animate-pulse rounded bg-white/10" />
-                <div className="mx-auto mt-2 h-3 w-1/3 animate-pulse rounded bg-white/10" />
-              </div>
-            ))
-          : items.map(p => {
-              const tag = p.tags.includes("hot") ? "Hot" : p.tags.includes("new") ? "New" : null;
-              return (
-                <Link
-                  key={p.id}
-                  href={`/products/${p.slug}`}
-                  title={p.name}
-                  className={cn("group shrink-0 snap-start rounded-2xl outline-offset-4", CARD_WIDTH)}
-                >
-                  <div className="relative aspect-square overflow-hidden rounded-2xl bg-white">
-                    {p.image && (
-                      <ProductMedia
-                        src={p.image}
-                        alt={p.name}
-                        loading="lazy"
-                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                      />
-                    )}
-                    {tag && (
-                      <span className="absolute left-2.5 top-2.5 rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">
-                        {tag}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-2.5 truncate px-1 text-center text-[13px] text-white/85 transition-colors group-hover:text-white">
-                    {p.name}
-                  </p>
-                  <p className="mt-0.5 text-center font-heading text-sm font-bold text-primary">{rupees(p.pricePerPc)}</p>
-                </Link>
-              );
-            })}
-      </div>
-
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+    <form onSubmit={onSubmit} noValidate className="w-full">
+      <div className="flex h-14 items-center rounded-full bg-white pl-5 pr-1.5 shadow-lg">
+        <input
+          value={product}
+          onChange={e => {
+            setProduct(e.target.value);
+            setChat(null);
+            setError("");
+          }}
+          placeholder="Paste a link or describe the product"
+          aria-label="Product name or link"
+          aria-invalid={!!error}
+          className="h-full min-w-0 flex-1 bg-transparent pr-2 text-[15px] text-neutral-900 outline-none placeholder:text-neutral-500"
+        />
+        <div className="mr-2 flex h-9 shrink-0 items-center rounded-full bg-neutral-100 px-1 text-neutral-900">
           <button
             type="button"
-            onClick={() => page(-1)}
-            disabled={!canPrev}
-            className="grid h-9 w-9 place-items-center rounded-full border border-white/40 text-white/85 transition-colors hover:border-white hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-35"
-            aria-label="Previous products"
+            aria-label="Decrease quantity"
+            disabled={qty <= MIN_ORDER_QTY}
+            onClick={() => setQty(n => Math.max(MIN_ORDER_QTY, n - 1))}
+            className="grid h-7 w-7 place-items-center rounded-full text-base disabled:opacity-35"
           >
-            <ChevronLeft className="h-4 w-4" />
+            −
           </button>
+          <label className="flex items-center gap-1 px-1">
+            <input
+              type="text"
+              inputMode="numeric"
+              aria-label="Quantity"
+              value={qty}
+              onChange={e => {
+                const n = parseInt(e.target.value.replace(/\D/g, ""), 10);
+                if (!Number.isNaN(n)) setQty(n);
+              }}
+              onBlur={() => setQty(n => Math.max(MIN_ORDER_QTY, n || MIN_ORDER_QTY))}
+              className="w-8 bg-transparent text-center font-mono text-sm font-semibold tabular-nums outline-none"
+            />
+            <span className="text-xs text-neutral-500">pcs</span>
+          </label>
           <button
             type="button"
-            onClick={() => page(1)}
-            disabled={!canNext}
-            className="grid h-9 w-9 place-items-center rounded-full border border-white/40 text-white/85 transition-colors hover:border-white hover:bg-white/10 hover:text-white disabled:pointer-events-none disabled:opacity-35"
-            aria-label="Next products"
+            aria-label="Increase quantity"
+            onClick={() => setQty(n => n + 1)}
+            className="grid h-7 w-7 place-items-center rounded-full text-base"
           >
-            <ChevronRight className="h-4 w-4" />
+            +
           </button>
         </div>
-        <p className="hidden font-mono text-[11px] uppercase tracking-widest text-white/55 md:block">
-          Next drop → Thursday · 09:00 PKT
-        </p>
-        <Link href="/products" className="inline-flex items-center gap-1 text-sm text-white/80 transition-colors hover:text-white">
-          View more <ArrowUpRight className="h-4 w-4" aria-hidden />
-        </Link>
+        <button
+          type="submit"
+          className="flex h-11 shrink-0 items-center rounded-full bg-primary px-5 font-heading text-sm font-bold text-primary-foreground transition-colors hover:bg-accent-hover"
+        >
+          Submit
+        </button>
       </div>
-    </section>
+      {(error || chat) && (
+        <p className="mt-2 text-center text-xs" role="status">
+          {error ? (
+            <span className="text-red-300">{error}</span>
+          ) : chat === "opened" ? (
+            <span className="text-white/85">Your request is ready in the chat — press send and our team will reply there.</span>
+          ) : (
+            <span className="text-red-300">The chat couldn&apos;t load. If you use an ad blocker, allow this site and try again.</span>
+          )}
+        </p>
+      )}
+    </form>
   );
 }

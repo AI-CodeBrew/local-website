@@ -9,14 +9,14 @@ import { cn } from "@/lib/utils";
 
 const LINKS = [
   { label: "Products", href: "/products" },
-  { label: "Sourcing", href: "/sourcing" },
+  { label: "Request a product", href: "/sourcing" },
   { label: "How it works", href: "/how-it-works" },
-  { label: "Pricing", href: "/#savings" },
-  { label: "Blogs", href: "/blogs" },
+  { label: "Prices", href: "/products" },
+  { label: "Blog", href: "/blogs" },
 ];
 
 const DARK_PILL =
-  "group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-3.5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-sm shadow-slate-950/20 transition duration-200 hover:-translate-y-[0.35px] hover:from-slate-900 hover:via-slate-700 hover:to-slate-600 hover:shadow-lg sm:px-4 sm:tracking-widest";
+  "group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-slate-950/20 transition duration-200 hover:-translate-y-[0.35px] hover:from-slate-900 hover:via-slate-700 hover:to-slate-600 hover:shadow-lg sm:px-4";
 
 /** The public pages' header (products, sourcing and how it works), styled like the home page's. */
 export function StorefrontHeader() {
@@ -31,12 +31,15 @@ export function StorefrontHeader() {
           <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg md:hidden lg:inline">THE LOCAL BABA</span>
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-5 whitespace-nowrap font-mono text-xs uppercase tracking-widest text-primary md:flex lg:gap-8">
+        <nav aria-label="Main" className="hidden items-center gap-5 whitespace-nowrap text-sm text-primary md:flex lg:gap-8">
           {LINKS.map(l => {
-            const active = !l.href.includes("#") && !!pathname?.startsWith(l.href);
+            const active =
+              !l.href.includes("#") &&
+              !!pathname?.startsWith(l.href) &&
+              LINKS.findIndex(item => item.href === l.href) === LINKS.indexOf(l);
             return (
               <Link
-                key={l.href}
+                key={l.label}
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
@@ -61,7 +64,7 @@ export function StorefrontHeader() {
             <>
               <Link
                 href="/login"
-                className="hidden font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground sm:inline"
+                className="hidden text-sm text-muted-foreground hover:text-foreground sm:inline"
               >
                 Sign in
               </Link>

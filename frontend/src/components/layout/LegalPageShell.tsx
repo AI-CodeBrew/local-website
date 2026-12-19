@@ -18,30 +18,30 @@ export function LegalNav() {
           <Image src="/logo-mark.png" alt="" width={32} height={32} loading="eager" className="h-7 w-7 shrink-0 sm:h-8 sm:w-8" />
           <span className="truncate font-heading text-[15px] font-bold tracking-tight sm:text-lg">THE LOCAL BABA</span>
         </Link>
-        <nav className="hidden items-center gap-8 font-mono text-xs uppercase tracking-widest text-primary md:flex">
+        <nav className="hidden items-center gap-8 text-sm text-primary md:flex">
           <Link href="/products" className="transition duration-200 hover:text-primary/80">
             Products
           </Link>
           <Link href="/sourcing" className="transition duration-200 hover:text-primary/80">
-            Sourcing
+            Request a product
           </Link>
           <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80">
             How it works
           </Link>
-          <Link href="/#savings" className="transition duration-200 hover:text-primary/80">
-            Pricing
+          <Link href="/products" className="transition duration-200 hover:text-primary/80">
+            Prices
           </Link>
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/login"
-            className="hidden font-mono text-xs uppercase tracking-widest text-muted-foreground hover:text-foreground sm:inline"
+            className="hidden text-sm text-muted-foreground hover:text-foreground sm:inline"
           >
             Sign in
           </Link>
           <Link
             href="/apply"
-            className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-3.5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg sm:px-4 sm:tracking-widest"
+            className="group inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-slate-950 via-slate-800 to-slate-700 px-3.5 py-2.5 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-[0.35px] hover:shadow-lg sm:px-4"
           >
             Sign up
             <ArrowUpRight className="hidden h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 sm:block" />
@@ -57,10 +57,10 @@ const FOOTER_COLUMNS: { title: string; links: readonly { label: string; href: st
     title: "Platform",
     links: [
       { label: "Products", href: "/products" },
-      { label: "Sourcing", href: "/sourcing" },
+      { label: "Request a product", href: "/sourcing" },
       { label: "How it works", href: "/how-it-works" },
-      { label: "Pricing", href: "/#savings" },
-      { label: "Blogs", href: "/blogs" },
+      { label: "Prices", href: "/products" },
+      { label: "Blog", href: "/blogs" },
       { label: "FAQs", href: "/faqs" },
     ],
   },
@@ -132,7 +132,7 @@ export function SiteFooter() {
               <p className="font-heading text-sm font-bold text-white">{col.title}</p>
               <ul className="mt-4 space-y-2.5 text-sm">
                 {col.links.map(l => (
-                  <li key={l.href}>
+                  <li key={l.label}>
                     <Link href={l.href} className={footerLink}>
                       {l.label}
                     </Link>
