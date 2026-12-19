@@ -318,7 +318,7 @@ export function SellerAiModal({ product, open, onOpenChange }: SellerAiModalProp
             Add product by AI
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground leading-relaxed">
-            Upload a product photo and write what the product is. We find similar images via SerpAPI and Gemini writes the title &amp; description from your details. Select images — they&apos;re saved when you publish.
+            Upload a product photo and write what the product is. We find similar images via SerpAPI and OpenAI writes the title &amp; description from your details. Select images — they&apos;re saved when you publish.
           </DialogDescription>
         </DialogHeader>
 

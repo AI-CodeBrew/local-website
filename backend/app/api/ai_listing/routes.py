@@ -21,10 +21,10 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 @ai_listing_bp.post("/generate-listing")
 @require_admin
 def generate_listing():
-    gemini_key = config.GEMINI_API_KEY
+    openai_key = config.OPENAI_API_KEY
     serp_key = config.SERPAPI_KEY
-    if not gemini_key:
-        return jsonify(error="GEMINI_API_KEY must be configured on the server."), 500
+    if not openai_key:
+        return jsonify(error="OPENAI_API_KEY must be configured on the server."), 500
     if not serp_key:
         return jsonify(error="SERPAPI_KEY must be configured on the server."), 500
 
@@ -61,20 +61,12 @@ def generate_listing():
 
     def run_listing():
         try:
-            return {"ok": True, "listing": service.generate_listing_copy(gemini_key, ai_mime, base64_data, product_details, config.GEMINI_MODELS)}
-        except Exception as gemini_exc:  # noqa: BLE001 - surfaced to the client as listingError
-            gemini_error = str(gemini_exc) or "Listing failed"
-        if not config.OPENAI_API_KEY:
-            return {"ok": False, "error": gemini_error}
-        # Gemini is busy or failed: OpenAI writes the listing instead.
-        try:
-            listing = service.generate_listing_copy_openai(
-                config.OPENAI_API_KEY, config.OPENAI_TEXT_MODEL, ai_mime, base64_data, product_details
+            listing = service.generate_listing_copy(
+                openai_key, config.OPENAI_TEXT_MODEL, ai_mime, base64_data, product_details
             )
-            print(f"AI listing written by OpenAI {config.OPENAI_TEXT_MODEL}; Gemini failed: {gemini_error[:120]}", flush=True)
             return {"ok": True, "listing": listing}
         except Exception as exc:  # noqa: BLE001 - surfaced to the client as listingError
-            return {"ok": False, "error": f"{gemini_error} OpenAI also failed: {exc}"}
+            return {"ok": False, "error": str(exc) or "Listing failed"}
 
     def run_serp():
         try:

@@ -16,22 +16,24 @@ def _split_csv(raw: str) -> list[str]:
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
+def _openai_model(raw: str, default: str) -> str:
+    """Plain OpenAI model id. A pasted `openai/` prefix makes the API answer `invalid model ID`."""
+    value = (raw or default).strip() or default
+    if value.lower().startswith("openai/"):
+        value = value.split("/", 1)[1].strip()
+    return value or default
+
+
 class Config:
     PORT = int(os.environ.get("PORT", 5000))
     SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
     SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     SERPAPI_KEY = os.environ.get("SERPAPI_KEY", "")
-    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-    # Tried in order for AI listing copy. A lite model first: it writes a good listing in seconds and
-    # stays up when the bigger models are overloaded. Google retires models: change this list, not the code.
-    GEMINI_MODELS = _split_csv(
-        os.environ.get("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.8-flash,gemini-flash-lite-latest,gemini-3.6-flash")
-    )
-    # Admin "Generate more with AI" product photos (OpenAI image API).
+    # Admin AI listing copy and "Generate more with AI" product photos.
     OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
-    # Writes the AI listing when Gemini doesn't answer (OpenAI's lowest-cost model, Dec 2026).
-    OPENAI_TEXT_MODEL = os.environ.get("OPENAI_TEXT_MODEL", "gpt-6-luna")
-    OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-sunburst")
+    # Writes the AI listing title and description (lowest-cost vision model, Dec 2026).
+    OPENAI_TEXT_MODEL = _openai_model(os.environ.get("OPENAI_TEXT_MODEL", ""), "gpt-6-luna")
+    OPENAI_IMAGE_MODEL = _openai_model(os.environ.get("OPENAI_IMAGE_MODEL", ""), "gpt-image-2.6-flare")
     OPENAI_IMAGE_QUALITY = os.environ.get("OPENAI_IMAGE_QUALITY", "high")
     OPENAI_IMAGE_SIZE = os.environ.get("OPENAI_IMAGE_SIZE", "1024x1024")
     ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "")

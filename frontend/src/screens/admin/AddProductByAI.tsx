@@ -382,7 +382,7 @@ export function AddProductByAI({
       form.append("image", file);
       form.append("productDetails", details);
       const headers = await authHeaders();
-      // Gemini + SerpAPI together can legitimately take over a minute, plus a
+      // OpenAI + SerpAPI together can legitimately take over a minute, plus a
       // possible Render cold start — but this must still resolve one way or
       // another instead of leaving the "loading" step spinning forever if the
       // backend or network genuinely stalls.
@@ -579,7 +579,7 @@ export function AddProductByAI({
             Add product by AI
           </DialogTitle>
           <DialogDescription>
-            Upload a product photo and write what the product is. We find similar images via SerpAPI and Gemini writes
+            Upload a product photo and write what the product is. We find similar images via SerpAPI and OpenAI writes
             the title &amp; description from your details. You can also make more photos with AI from any image. Select
             images — they&apos;re saved to Bunny when you publish.
           </DialogDescription>
@@ -626,7 +626,7 @@ export function AddProductByAI({
                 placeholder="e.g. Stainless steel water bottle, 750ml, leak-proof, matte black, wholesale MOQ friendly — mention brand, material, size, colors, use case, anything buyers need to know."
               />
               <p className="text-xs text-muted-foreground">
-                Gemini uses this to write the title and description. The more detail you give, the better the listing.
+                OpenAI uses this to write the title and description. The more detail you give, the better the listing.
               </p>
             </div>
 

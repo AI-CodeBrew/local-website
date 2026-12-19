@@ -1,19 +1,11 @@
 import base64
 import json
-import time
 from io import BytesIO
 
 import requests
 from PIL import Image, ImageOps
 
-# A healthy model answers in under 10s; past this it's overloaded, so try the next one.
-GEMINI_TIMEOUT_SECONDS = 25
-# All Gemini tries together stop after this. Then OpenAI gets its turn, and the whole listing step
-# still answers well inside the admin page's 150s wait.
-GEMINI_BUDGET_SECONDS = 35
-OPENAI_TEXT_TIMEOUT_SECONDS = 40
-# Errors that mean "this model won't answer now": go straight to the next model.
-_MODEL_UNAVAILABLE = ("high demand", "overloaded", "unavailable", "no longer available", "not found", "quota", "rate limit")
+OPENAI_TEXT_TIMEOUT_SECONDS = 60
 SERP_TIMEOUT_SECONDS = 45
 
 _LISTING_KEYS = {"title", "description", "category", "tags", "key_features", "suggested_attributes"}
@@ -48,33 +40,6 @@ def _build_listing_prompt(details: str) -> str:
             details,
         ]
     )
-
-
-def _extract_text(payload: dict) -> str:
-    error = payload.get("error") or {}
-    if error.get("message"):
-        raise ValueError(error["message"])
-
-    prompt_feedback = payload.get("promptFeedback") or {}
-    block_reason = prompt_feedback.get("blockReason")
-    if block_reason:
-        reason_msg = prompt_feedback.get("blockReasonMessage")
-        raise ValueError(f"Gemini blocked the prompt ({block_reason}{f': {reason_msg}' if reason_msg else ''})")
-
-    candidates = payload.get("candidates") or []
-    if not candidates:
-        raise ValueError("Gemini returned no candidates")
-    candidate = candidates[0]
-
-    finish_reason = candidate.get("finishReason")
-    if finish_reason and finish_reason not in ("STOP", "MAX_TOKENS"):
-        raise ValueError(f"Gemini finished with {finish_reason}")
-
-    parts = (candidate.get("content") or {}).get("parts") or []
-    text = "".join(p.get("text") or "" for p in parts)
-    if not text.strip():
-        raise ValueError(f"Gemini returned empty text (finishReason={finish_reason or 'unknown'})")
-    return text
 
 
 def _extract_json_object(text: str) -> dict:
@@ -112,72 +77,8 @@ def empty_listing() -> dict:
     return {"title": "", "description": "", "category": "", "tags": [], "key_features": [], "suggested_attributes": {}}
 
 
-def _call_gemini(api_key: str, model: str, parts: list[dict], use_json_mime: bool, timeout: float = GEMINI_TIMEOUT_SECONDS) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    body = {"contents": [{"role": "user", "parts": parts}]}
-    if use_json_mime:
-        body["generationConfig"] = {"responseMimeType": "application/json"}
-
-    res = requests.post(url, params={"key": api_key}, json=body, timeout=timeout)
-    try:
-        payload = res.json()
-    except ValueError:
-        raise ValueError(f"Gemini listing failed ({res.status_code}): {res.text[:240]}")
-
-    if not res.ok:
-        raise ValueError((payload.get("error") or {}).get("message") or f"Gemini listing failed ({res.status_code}): {res.text[:240]}")
-
-    try:
-        return _parse_listing_json(_extract_json_object(_extract_text(payload)))
-    except ValueError as exc:
-        raise ValueError(str(exc) or "Gemini returned invalid listing JSON")
-
-
-def generate_listing_copy(api_key: str, mime_type: str, base64_data: str, product_details: str, models: list[str]) -> dict:
-    details = product_details.strip()
-    if not details:
-        raise ValueError("Product details are required")
-
-    prompt = _build_listing_prompt(details)
-    with_image_parts = [{"inlineData": {"mimeType": mime_type, "data": base64_data}}, {"text": prompt}]
-    text_only_parts = [{"text": prompt}]
-    # Per model: with the photo as JSON, then without forcing JSON, then text only.
-    variants = [(with_image_parts, True), (with_image_parts, False), (text_only_parts, True)]
-
-    deadline = time.monotonic() + GEMINI_BUDGET_SECONDS
-    errors: list[str] = []
-    busy = False
-    for model in models:
-        for parts, use_json_mime in variants:
-            remaining = deadline - time.monotonic()
-            if remaining < 5:
-                break
-            try:
-                listing = _call_gemini(api_key, model, parts, use_json_mime, timeout=min(GEMINI_TIMEOUT_SECONDS, remaining))
-                if not listing["title"] and not listing["description"]:
-                    raise ValueError("Parsed listing was empty")
-                return listing
-            except requests.RequestException as exc:
-                # Timed out or no connection: this model won't do better on a second try.
-                errors.append(f"{model}: {exc}")
-                busy = True
-                break
-            except ValueError as exc:
-                errors.append(f"{model}: {exc}")
-                if any(marker in str(exc).lower() for marker in _MODEL_UNAVAILABLE):
-                    busy = busy or "high demand" in str(exc).lower() or "overloaded" in str(exc).lower()
-                    break
-
-    if busy or not errors:
-        raise ValueError(
-            "Gemini is busy right now and didn't answer in time. The images are ready: write the title and "
-            "description yourself, or start over in a few minutes."
-        )
-    raise ValueError(errors[0])
-
-
-def generate_listing_copy_openai(api_key: str, model: str, mime_type: str, base64_data: str, product_details: str) -> dict:
-    """The same listing written by OpenAI: used when Gemini is overloaded."""
+def generate_listing_copy(api_key: str, model: str, mime_type: str, base64_data: str, product_details: str) -> dict:
+    """Writes the admin listing title and description with OpenAI."""
     details = product_details.strip()
     if not details:
         raise ValueError("Product details are required")
