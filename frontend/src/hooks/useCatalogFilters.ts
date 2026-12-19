@@ -3,6 +3,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Product } from "@/data/mockData";
+import { track } from "@/lib/analytics";
 import {
   DEFAULT_FILTERS,
   FILTER_PARAMS,
@@ -69,6 +70,22 @@ export function useCatalogFilters(products: Product[]) {
   const live = useMemo(() => ({ ...filters, q }), [filters, q]);
   const scores = useMemo(() => searchScores(entries, q), [entries, q]);
   const results = useMemo(() => sortEntries(applyFilters(entries, live, scores), live.sort, scores), [entries, live, scores]);
+
+  // Counted once typing has settled. Searches from the home page arrive here too.
+  const counted = useRef("");
+  const found = results.length;
+  const loaded = products.length > 0;
+  useEffect(() => {
+    const query = q.toLowerCase();
+    if (!query) counted.current = "";
+    if (!query || !loaded || counted.current === query) return;
+    const t = window.setTimeout(() => {
+      counted.current = query;
+      track("product_searched", { query, results: found });
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [q, loaded, found]);
+
   const facets = useMemo(() => computeFacets(entries, live, scores), [entries, live, scores]);
 
   // "Show more" count, back to one page whenever the filters change.

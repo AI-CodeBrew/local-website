@@ -15,12 +15,14 @@ import { SellerAiModal } from "@/components/SellerAiModal";
 import { SubscriptionModal } from "@/components/SubscriptionModal";
 import { checkSubscriptionStatus } from "@/lib/api/subscriptionApi";
 import { useMergedCatalog } from "@/hooks/useMergedCatalog";
+import { useTrackProductView } from "@/hooks/useTrackProductView";
 
 export default function ProductDetailPage() {
   const params = useParams();
   const slug = typeof params?.slug === "string" ? params.slug : undefined;
   const { merged, isLoading } = useMergedCatalog();
   const product = useMemo(() => merged.find(p => p.slug === slug), [merged, slug]);
+  useTrackProductView(product);
   const { items, addItem, updateQty, closeCart } = useCart();
   const router = useRouter();
   const { isFavorite, toggleFavorite } = useFavorites();
@@ -321,7 +323,7 @@ export default function ProductDetailPage() {
 
       {/* Sticky mobile bar */}
       {!isSoldOut && (
-        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-border p-3 pr-24 flex items-center justify-between z-40">
+        <div className="md:hidden fixed bottom-0 left-0 right-0 bg-card border-t border-border p-3 pr-[6.5rem] flex items-center justify-between z-40">
           <div className="text-sm">
             <span className="font-heading font-bold text-primary">Rs {product.pricePerPc}/pc</span>
             <span className="text-muted-foreground"> · {product.moq} pcs min</span>

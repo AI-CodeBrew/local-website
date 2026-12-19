@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { QtyInput, MIN_ORDER_QTY } from "@/components/QtyInput";
+import { track } from "@/lib/analytics";
 import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export function SourceRequestForm({
       return;
     }
     setError("");
+    track("product_requested", { product: what, quantity: qty });
     openSupportChat(`Hi! Please source this for me.\nProduct: ${what}\nQuantity: ${qty} pcs`);
     setChat("opened");
     // If the chat still hasn't appeared (an ad blocker can stop it), say so instead of failing silently.

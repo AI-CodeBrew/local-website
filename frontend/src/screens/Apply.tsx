@@ -31,6 +31,7 @@ import { CityCombobox } from "@/components/CityCombobox";
 import { CARD, PRIMARY_BUTTON, TEXT_LINK, Underlined } from "@/components/public/PageSections";
 import { Photo, type PhotoFiles } from "@/components/public/Photo";
 import { useAuth } from "@/contexts/AuthContext";
+import { track } from "@/lib/analytics";
 import { MIN_ORDER_QTY } from "@/lib/order";
 import { registerMember } from "@/lib/supabase/applicationsApi";
 import { cn } from "@/lib/utils";
@@ -162,6 +163,7 @@ export default function Apply() {
         heard_from: form.heardFrom.trim(),
       }),
     onSuccess: async result => {
+      track("signed_up", { needs_email_confirmation: result.flow === "awaiting_email_confirmation" });
       void queryClient.invalidateQueries({ queryKey: ["membership-applications"] });
       if (result.flow === "awaiting_email_confirmation") {
         setConfirmEmail(true);
@@ -656,7 +658,7 @@ function ShopCard({ form }: { form: RegisterForm }) {
 
   return (
     <div aria-hidden className="absolute inset-x-4 bottom-4 rounded-2xl bg-white p-4 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.5)]">
-      <div className="flex items-center gap-3.5">
+      <div className="ph-no-capture flex items-center gap-3.5">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary font-heading text-xl font-bold uppercase text-white">
           {shop || name ? (shop || name)[0] : <Store className="h-6 w-6" />}
         </span>
@@ -690,7 +692,7 @@ function ConfirmEmail({ email }: { email: string }) {
       </span>
       <h2 className="mt-6 font-heading text-2xl font-bold tracking-tight text-neutral-950">Check your email</h2>
       <p className="mx-auto mt-2 max-w-md text-balance leading-relaxed text-neutral-700">
-        We sent a link to <strong className="break-words text-neutral-950">{email}</strong>. Open it to confirm your account, then sign in.
+        We sent a link to <strong className="ph-no-capture break-words text-neutral-950">{email}</strong>. Open it to confirm your account, then sign in.
       </p>
       <Link href="/login" className={cn(PRIMARY_BUTTON, "mt-7")}>
         Go to sign in

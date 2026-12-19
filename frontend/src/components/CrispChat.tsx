@@ -42,16 +42,19 @@ export function CrispChat() {
 
     const retries = new Map<string, number>();
     const retryTimers: number[] = [];
-    // A file's error event doesn't bubble, so it's caught on the way down.
-    const onError = (e: Event) => {
-      const file = crispFile(e.target);
+    const retry = (failed: EventTarget | null) => {
+      const file = crispFile(failed);
       if (!file) return;
       const tried = retries.get(file) ?? 0;
       if (tried >= RETRY_DELAYS_MS.length) return;
       retries.set(file, tried + 1);
-      retryTimers.push(window.setTimeout(() => reload(e.target as Element), RETRY_DELAYS_MS[tried]));
+      retryTimers.push(window.setTimeout(() => reload(failed as Element), RETRY_DELAYS_MS[tried]));
     };
+    // A file's error event doesn't bubble, so it's caught on the way down.
+    const onError = (e: Event) => retry(e.target);
     window.addEventListener("error", onError, true);
+    // Files that failed before this ran were noted by the snippet in the root layout.
+    window.crispFailed?.filter(el => el.isConnected).forEach(retry);
 
     crispPush(["config", "color:theme", ["black"]]);
 

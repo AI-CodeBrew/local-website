@@ -439,6 +439,15 @@
   pointer-events: none;
 }
 
+/* The chat button on phones: a little up and in from the corner, so its "Need help?" label
+   (see CrispChat.tsx) doesn't touch the edge. */
+@media (max-width: 767px) {
+  #crisp-chatbox [role="button"][data-maximized="false"] {
+    right: 24px !important;
+    bottom: 26px !important;
+  }
+}
+
 /* An arrow that points the way down */
 @keyframes nudge-down {
   50% {

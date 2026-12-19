@@ -69,7 +69,7 @@ export function MemberNavbar() {
             <div className="hidden md:block relative">
               <button
                 onClick={() => setDropdownOpen(!dropdownOpen)}
-                className="flex items-center gap-2.5 pl-3 pr-1 py-1 rounded-full hover:bg-foreground/5 transition-colors"
+                className="ph-no-capture flex items-center gap-2.5 pl-3 pr-1 py-1 rounded-full hover:bg-foreground/5 transition-colors"
                 aria-label="Account menu"
               >
                 <span className="text-sm text-foreground font-medium max-w-[140px] truncate text-right">
@@ -81,7 +81,7 @@ export function MemberNavbar() {
               </button>
               {dropdownOpen && (
                 <div className="absolute right-0 mt-2 w-48 bg-card rounded-card shadow-card border border-border py-1 animate-fade-in-up">
-                  <div className="px-4 py-2 border-b border-border">
+                  <div className="ph-no-capture px-4 py-2 border-b border-border">
                     <p className="text-sm font-medium truncate">{member?.name}</p>
                     <p className="text-xs text-muted-foreground truncate">{member?.city}</p>
                   </div>
@@ -105,7 +105,7 @@ export function MemberNavbar() {
           <Link
             href="/profile"
             onClick={() => setMenuOpen(false)}
-            className="flex items-center gap-3 px-6 pt-6 pb-4 pr-12 border-b border-border"
+            className="ph-no-capture flex items-center gap-3 px-6 pt-6 pb-4 pr-12 border-b border-border"
           >
             <span className="w-10 h-10 rounded-full bg-olive text-foreground text-sm font-bold flex items-center justify-center shrink-0">
               {initials}

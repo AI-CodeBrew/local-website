@@ -9,6 +9,7 @@ import {
   clearCart as apiClearCart,
   type CartEntry,
 } from "@/lib/api/cartApi";
+import { track } from "@/lib/analytics";
 
 export interface CartItem {
   productId: string;
@@ -68,6 +69,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const addItem = useCallback(
     (item: CartItem) => {
+      track("product_added_to_cart", {
+        product_id: item.productId,
+        product_name: item.name,
+        price: item.pricePerPc,
+        quantity: item.qty,
+        value: item.pricePerPc * item.qty,
+      });
       setItems(prev => {
         const existing = prev.find(i => i.productId === item.productId);
         const nextQty = existing ? existing.qty + item.qty : item.qty;

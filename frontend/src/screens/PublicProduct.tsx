@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, MessageCircle, Play, RotateCcw, ShieldCheck, Truck, Wallet } from "lucide-react";
 import type { Product } from "@/data/mockData";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTrackProductView } from "@/hooks/useTrackProductView";
 import { ProductMedia } from "@/components/ProductMedia";
 import { ImageLightbox, MagnifierImage } from "@/components/ProductImageZoom";
 import { QtyInput, minOrderQty } from "@/components/QtyInput";
@@ -38,6 +39,7 @@ const PROMISES = [
 export default function PublicProduct({ product }: { product: Product }) {
   const { authReady, isLoggedIn } = useAuth();
   const guest = authReady && !isLoggedIn;
+  useTrackProductView(product);
   const stock = stockState(product);
   const minQty = minOrderQty(product.moq);
   const [qty, setQty] = useState(minQty);
@@ -301,7 +303,7 @@ export default function PublicProduct({ product }: { product: Product }) {
 
       {/* Phones: the price and the order button stay in reach (space on the right for the chat bubble). */}
       {stock !== "out" && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 py-3 pl-4 pr-24 backdrop-blur md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-neutral-200 bg-white/95 py-3 pl-4 pr-[6.5rem] backdrop-blur md:hidden">
           <div className="flex items-center gap-3">
             <div className="min-w-0">
               <p className="truncate font-heading text-lg font-bold leading-none text-neutral-950">

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/contexts/CartContext";
@@ -11,6 +11,7 @@ import { CityCombobox } from "@/components/CityCombobox";
 import { PROVINCES, provinceOf } from "@/data/pakistanCities";
 import { toast } from "sonner";
 import { applyPromoCode, type AppliedPromo } from "@/lib/api/promoCodesApi";
+import { track } from "@/lib/analytics";
 
 
 export default function CheckoutPage() {
@@ -49,6 +50,15 @@ export default function CheckoutPage() {
       )
     : 0;
   const discountedTotal = Math.max(0, total - discount);
+
+  const pieces = items.reduce((sum, i) => sum + i.qty, 0);
+  // Counted once per visit to this page, when the cart has loaded.
+  const startCounted = useRef(false);
+  useEffect(() => {
+    if (startCounted.current || items.length === 0) return;
+    startCounted.current = true;
+    track("checkout_started", { value: total, products: items.length, pieces });
+  }, [items.length, total, pieces]);
 
   const handleApplyPromo = async () => {
     const code = form.promo.trim();
@@ -195,6 +205,15 @@ export default function CheckoutPage() {
           : form.notes,
       });
 
+      track("order_placed", {
+        order_id: createdOrder.id,
+        value: discountedTotal,
+        discount,
+        products: items.length,
+        pieces,
+        payment_method: paymentMethod,
+        currency: "PKR",
+      });
       clearCart();
       setShowPaymentModal(false);
       toast.success("Order placed! Payment confirmation is pending admin verification.");
@@ -500,7 +519,7 @@ export default function CheckoutPage() {
               {paymentScreenshot ? (
                 <div className="relative rounded-xl border border-primary/30 p-2 bg-primary/5 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    <img src={paymentScreenshot} alt="Payment Proof" className="w-14 h-14 object-cover rounded-lg border border-border" />
+                    <img src={paymentScreenshot} alt="Payment Proof" className="ph-no-capture w-14 h-14 object-cover rounded-lg border border-border" />
                     <div>
                       <p className="text-xs font-bold text-emerald-600 flex items-center gap-1">
                         <Check size={14} /> Screenshot Attached

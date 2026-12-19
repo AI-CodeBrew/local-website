@@ -4,7 +4,7 @@ import { ContactBlock, LegalPageShell } from "@/components/layout/LegalPageShell
 
 export default function PrivacyPage() {
   return (
-    <LegalPageShell title="Privacy Policy">
+    <LegalPageShell title="Privacy Policy" updated="December 2026">
       <section>
         <h2 className="font-heading text-xl font-bold text-foreground mb-3">1. Information We Collect</h2>
         <p className="font-semibold text-foreground mt-4 mb-2">Information you provide directly:</p>
@@ -101,6 +101,11 @@ export default function PrivacyPage() {
           We use cookies and similar technologies to operate the Platform (e.g., keeping you logged in),
           understand usage patterns, and improve your experience. You can control cookies through your
           browser settings; disabling certain cookies may affect Platform functionality.
+        </p>
+        <p className="mt-3">
+          We use PostHog to see how the Platform is used: the pages you visit, what you click and search
+          for, and recordings of visits. What you type into forms, your account and order details, and your
+          support chats are hidden in these recordings.
         </p>
       </section>
 

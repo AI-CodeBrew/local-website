@@ -219,7 +219,7 @@ export function SubscriptionModal({
                 className="absolute inset-0 opacity-0 cursor-pointer"
               />
               {previewUrl ? (
-                <div className="space-y-2">
+                <div className="ph-no-capture space-y-2">
                   <img
                     src={previewUrl}
                     alt="Payment Proof Preview"
