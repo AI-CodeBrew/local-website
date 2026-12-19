@@ -82,9 +82,9 @@ export default function LoginPage() {
         </Link>
 
         <div className="max-w-lg">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">Seller portal</p>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-primary">Member login</p>
           <h2 className="mt-4 font-heading text-4xl font-bold leading-[1.08] tracking-tight text-white xl:text-5xl">
-            Wholesale,<br /><span className="text-primary">the way</span> it should be.
+            Buy China products<br />at <span className="text-primary">low prices</span>.
           </h2>
           <p className="mt-4 text-base leading-relaxed text-white/70">
             Trending products from China, in stock in Pakistan and priced per piece. Sign in to order, track

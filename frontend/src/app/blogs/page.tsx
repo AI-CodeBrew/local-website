@@ -425,7 +425,6 @@ export default function BlogsPage() {
             <Link href="/products" className="transition duration-200 hover:text-primary/80">Products</Link>
             <Link href="/sourcing" className="transition duration-200 hover:text-primary/80">Request a product</Link>
             <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80">How it works</Link>
-            <Link href="/products" className="transition duration-200 hover:text-primary/80">Prices</Link>
             <Link href="/blogs" className="transition duration-200 text-foreground font-bold border-b border-primary pb-0.5">Blog</Link>
           </nav>
           <div className="flex shrink-0 items-center gap-2">

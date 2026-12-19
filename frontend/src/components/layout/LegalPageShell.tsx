@@ -28,9 +28,6 @@ export function LegalNav() {
           <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80">
             How it works
           </Link>
-          <Link href="/products" className="transition duration-200 hover:text-primary/80">
-            Prices
-          </Link>
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           <Link

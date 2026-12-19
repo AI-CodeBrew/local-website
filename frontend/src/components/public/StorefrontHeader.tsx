@@ -11,7 +11,6 @@ const LINKS = [
   { label: "Products", href: "/products" },
   { label: "Request a product", href: "/sourcing" },
   { label: "How it works", href: "/how-it-works" },
-  { label: "Prices", href: "/products" },
   { label: "Blog", href: "/blogs" },
 ];
 

@@ -86,9 +86,6 @@ function Nav() {
           <Link href="/how-it-works" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             How it works
           </Link>
-          <Link href="/products" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
-            Prices
-          </Link>
           <Link href="/blogs" className="transition duration-200 hover:text-primary/80 hover:-translate-y-[0.25px] font-bold">
             Blog
           </Link>

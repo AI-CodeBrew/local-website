@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
   ChevronDown,
-  ArrowUpRight,
   Boxes,
   RotateCcw,
   Search,
@@ -275,8 +274,6 @@ export default function PublicCatalog() {
         </div>
       </div>
 
-      {guest && <GuestBand />}
-
       {/* Filters and sort (phones and tablets) */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent side="left" className="theme-landing flex w-[88vw] max-w-sm flex-col gap-0 bg-white p-0">
@@ -512,30 +509,5 @@ function PriceRangeForm({
         Go
       </button>
     </form>
-  );
-}
-
-function GuestBand() {
-  return (
-    <section className="bg-neutral-950 text-white">
-      <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center md:justify-between">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-widest text-primary">Ready to stock up?</p>
-          <h2 className="mt-2 font-heading text-2xl font-bold tracking-tight text-white md:text-3xl">
-            Sign up and order at wholesale prices.
-          </h2>
-          <p className="mt-2 text-sm text-white/70">Takes about 60 seconds. Already a member? Sign in and order from any product.</p>
-        </div>
-        <div className="flex shrink-0 gap-3">
-          <Link href="/login?next=%2Fproducts" className="flex h-12 items-center rounded-full border border-white/25 px-6 text-sm font-semibold hover:border-white">
-            Sign in
-          </Link>
-          <Link href="/apply" className="group flex h-12 items-center gap-1.5 rounded-full bg-primary px-6 text-sm font-semibold text-white hover:bg-accent-hover">
-            Sign up
-            <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
-          </Link>
-        </div>
-      </div>
-    </section>
   );
 }
