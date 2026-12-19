@@ -22,7 +22,6 @@ import {
   Search,
   Calculator,
   RefreshCw,
-  FileText,
   TrendingUp,
   TrendingDown,
 } from "lucide-react";
@@ -298,7 +297,6 @@ const PROFIT_PARTS = [
 const SELLER_TOOLS = [
   { icon: Calculator, label: "Full profit calculator" },
   { icon: RefreshCw, label: "Shopify store sync" },
-  { icon: FileText, label: "Customer invoices" },
 ];
 
 function rs(n: number) {
