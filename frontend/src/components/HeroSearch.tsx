@@ -23,6 +23,7 @@ import {
   topCategories,
   type SearchItem,
 } from "@/lib/productSearch";
+import { track } from "@/lib/analytics";
 import { isSupportChatReady, openSupportChat } from "@/lib/supportChat";
 import { cn } from "@/lib/utils";
 
@@ -392,6 +393,7 @@ function RequestBox() {
       return;
     }
     setError("");
+    track("product_requested", { product: what, quantity: qty });
     openSupportChat(`Hi! Please source this for me.\nProduct: ${what}\nQuantity: ${qty} pcs`);
     setChat("opened");
     window.setTimeout(() => {

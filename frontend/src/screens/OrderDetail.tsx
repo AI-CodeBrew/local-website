@@ -155,7 +155,7 @@ export default function OrderDetailPage() {
                 </p>
               </div>
               {order.paymentScreenshot && (
-                <a href={order.paymentScreenshot} target="_blank" rel="noopener noreferrer" className="shrink-0 group">
+                <a href={order.paymentScreenshot} target="_blank" rel="noopener noreferrer" className="ph-no-capture shrink-0 group">
                   <img src={order.paymentScreenshot} alt="Payment Receipt" className="w-12 h-12 object-cover rounded-lg border border-amber-300 group-hover:scale-105 transition-transform" />
                 </a>
               )}
@@ -169,7 +169,7 @@ export default function OrderDetailPage() {
                 </p>
               </div>
               {order.paymentScreenshot && (
-                <a href={order.paymentScreenshot} target="_blank" rel="noopener noreferrer" className="shrink-0 group">
+                <a href={order.paymentScreenshot} target="_blank" rel="noopener noreferrer" className="ph-no-capture shrink-0 group">
                   <img src={order.paymentScreenshot} alt="Payment Receipt" className="w-12 h-12 object-cover rounded-lg border border-emerald-300 group-hover:scale-105 transition-transform" />
                 </a>
               )}
