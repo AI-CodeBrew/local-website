@@ -27,10 +27,15 @@ def _build_listing_prompt(details: str) -> str:
             "You write ecommerce product listings for LocalBaba (Pakistan wholesale / B2B catalogue).",
             "The admin provided product details below. Use those as the primary source of truth.",
             "If an image is attached, use it to enrich color, material, style, and visual attributes.",
-            "Write a clear commercial title and a polished product description yourself — do not copy the notes verbatim;",
-            "expand them into proper listing copy while staying faithful to the facts given.",
+            "Write a short product name and a polished product description yourself — do not copy the notes verbatim;",
+            "expand the description into proper listing copy while staying faithful to the facts given.",
+            "Title rules: 3 or 4 words if possible, never more than 7 words.",
+            "Use a plain catalogue name, not a sales sentence. No brand slogans, no 'premium', no repeated words.",
+            "Do not say the same thing twice, for example do not write 'Water Bottle Steel Water Bottle'.",
+            "Put size, colour, and material in the description, not in the title, unless one word is needed to tell products apart.",
+            "Good titles: 'Steel Water Bottle', 'Kids Rain Jacket', 'LED Desk Lamp'.",
             "Return ONLY valid JSON (no markdown) with keys:",
-            "title (string — compelling product name), description (string — 2-5 short paragraphs or bullet-friendly prose),",
+            "title (string — short product name, 3-4 words, max 7), description (string — 2-5 short paragraphs or bullet-friendly prose),",
             "category (string; prefer one of Fashion, Electronics, Home, Beauty, Kids when possible),",
             "tags (string array of short marketing tags), key_features (string array),",
             "suggested_attributes (object of attributes like color/material/size when known).",
@@ -54,6 +59,32 @@ def _extract_json_object(text: str) -> dict:
         raise ValueError("No JSON object in model response")
 
 
+_TITLE_SKIP = {"a", "an", "the", "and", "or", "for", "with", "of", "to", "in", "on"}
+_TITLE_MAX_WORDS = 7
+
+
+def _short_title(title: str) -> str:
+    """Keep AI product names short: drop repeated words and stop at 7 words."""
+    cleaned = title.replace("–", " ").replace("-", " ").replace("/", " ")
+    words: list[str] = []
+    seen: set[str] = set()
+    for raw in cleaned.split():
+        word = raw.strip(".,;:!?()[]{}\"'")
+        if not word:
+            continue
+        key = word.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        words.append(word)
+        if len(words) >= _TITLE_MAX_WORDS:
+            break
+    # Drop leftover joining words at the end, but keep at least one word.
+    while len(words) > 1 and words[-1].lower() in _TITLE_SKIP:
+        words.pop()
+    return " ".join(words)
+
+
 def _parse_listing_json(raw) -> dict:
     if not isinstance(raw, dict):
         return empty_listing()
@@ -63,8 +94,9 @@ def _parse_listing_json(raw) -> dict:
     suggested_attributes = {}
     if isinstance(suggested, dict):
         suggested_attributes = {k: str(v) for k, v in suggested.items() if isinstance(v, (str, int, float))}
+    title = raw.get("title") if isinstance(raw.get("title"), str) else ""
     return {
-        "title": raw.get("title") if isinstance(raw.get("title"), str) else "",
+        "title": _short_title(title),
         "description": raw.get("description") if isinstance(raw.get("description"), str) else "",
         "category": raw.get("category") if isinstance(raw.get("category"), str) else "",
         "tags": tags,
