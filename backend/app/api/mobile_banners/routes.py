@@ -1,6 +1,6 @@
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, jsonify, request
 
-from ...core.auth import is_admin, require_admin, require_auth
+from ...core.auth import get_current_user, is_admin, require_admin
 from ...core.supabase_client import get_admin_client
 
 mobile_banners_bp = Blueprint("mobile_banners", __name__)
@@ -16,14 +16,13 @@ def _map_row(row: dict) -> dict:
 
 
 @mobile_banners_bp.get("")
-@require_auth
 def list_mobile_banners():
     """Active banners for the Flutter app's home screen banner carousel (and
     the admin management page, which sees every banner including inactive
-    ones), in display order."""
+    ones), in display order. Open to guests, who see the home screen too."""
     db = get_admin_client()
     query = db.table("mobile_banners").select("*")
-    if not is_admin(g.user):
+    if not is_admin(get_current_user()):
         query = query.eq("is_active", True)
     res = query.order("sort_order").order("created_at").execute()
     return jsonify(success=True, banners=[_map_row(r) for r in (res.data or [])])
